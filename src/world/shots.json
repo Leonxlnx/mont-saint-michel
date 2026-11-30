@@ -1,0 +1,1159 @@
+[
+ {
+  "id": "S01",
+  "ref": "R01.png",
+  "w": 1600,
+  "h": 1800,
+  "tod": {
+   "preset": "dusk",
+   "sunEl": -2.5,
+   "sunAz": 300
+  },
+  "cam": {
+   "pos": [
+    -50,
+    5.8,
+    432
+   ],
+   "target": [
+    -161.62,
+    81.45,
+    -55.37
+   ],
+   "fov": 67,
+   "near": 0.1,
+   "far": 70000
+  },
+  "note": "hero: dusk from the Couesnon groyne ~430 m south, wide lens (estimated from Tour Gabriel / spire / village spacing in R01)"
+ },
+ {
+  "id": "S02",
+  "ref": "R02.jpg",
+  "w": 1600,
+  "h": 1055,
+  "tod": {
+   "preset": "blue",
+   "sunEl": -9,
+   "sunAz": 305
+  },
+  "cam": {
+   "pos": [
+    -5.1,
+    8.0,
+    290.0
+   ],
+   "target": [
+    0,
+    66,
+    0
+   ],
+   "fov": 44,
+   "near": 0.5,
+   "far": 70000
+  },
+  "note": "blue hour, floodlit, from the south-west",
+  "look": {
+   "uExposure": 1.6,
+   "uContrast": 1.32,
+   "uSaturation": 1.22,
+   "uShadowTint": [
+    -0.015,
+    0.0,
+    0.045
+   ],
+   "uHighlightTint": [
+    0.03,
+    0.012,
+    -0.035
+   ]
+  }
+ },
+ {
+  "id": "S03",
+  "ref": "R03.jpg",
+  "w": 1600,
+  "h": 900,
+  "tod": {
+   "preset": "blue",
+   "sunEl": -6,
+   "sunAz": 305
+  },
+  "cam": {
+   "pos": [
+    -421.6,
+    8.3,
+    468.2
+   ],
+   "target": [
+    0,
+    55,
+    0
+   ],
+   "fov": 18,
+   "near": 0.5,
+   "far": 70000
+  },
+  "note": "blue hour with dark clouds",
+  "look": {
+   "uExposure": 1.6,
+   "uContrast": 1.32,
+   "uSaturation": 1.22,
+   "uShadowTint": [
+    -0.015,
+    0.0,
+    0.045
+   ],
+   "uHighlightTint": [
+    0.03,
+    0.012,
+    -0.035
+   ]
+  }
+ },
+ {
+  "id": "S04",
+  "ref": "R04.jpg",
+  "w": 1600,
+  "h": 1102,
+  "tod": {
+   "preset": "sunset",
+   "sunEl": -0.8,
+   "sunAz": 300,
+   "tide": "high"
+  },
+  "cam": {
+   "pos": [
+    247.5,
+    82.5,
+    428.7
+   ],
+   "target": [
+    0,
+    25,
+    0
+   ],
+   "fov": 40,
+   "near": 1,
+   "far": 70000
+  },
+  "note": "aerial at sunset, bridge"
+ },
+ {
+  "id": "S05",
+  "ref": "R05.jpg",
+  "w": 1600,
+  "h": 900,
+  "tod": {
+   "preset": "golden",
+   "sunEl": 3,
+   "sunAz": 290,
+   "tide": "high"
+  },
+  "cam": {
+   "pos": [
+    254.3,
+    55.1,
+    254.3
+   ],
+   "target": [
+    0,
+    45,
+    0
+   ],
+   "fov": 34,
+   "near": 1,
+   "far": 70000
+  },
+  "note": "aerial golden hour from the south-east"
+ },
+ {
+  "id": "S06",
+  "ref": "R06.jpg",
+  "w": 1600,
+  "h": 1113,
+  "tod": {
+   "preset": "day"
+  },
+  "cam": {
+   "pos": [
+    29.2,
+    136.5,
+    334.2
+   ],
+   "target": [
+    0,
+    38,
+    0
+   ],
+   "fov": 46,
+   "near": 1,
+   "far": 70000
+  },
+  "note": "aerial daylight, layout and materials check"
+ },
+ {
+  "id": "S07",
+  "ref": "R07.jpg",
+  "w": 1200,
+  "h": 1528,
+  "tod": {
+   "preset": "day"
+  },
+  "cam": {
+   "pos": [
+    90,
+    9.6,
+    95
+   ],
+   "target": [
+    104,
+    13.5,
+    66
+   ],
+   "fov": 62,
+   "near": 0.05,
+   "far": 30000
+  },
+  "note": "Grande Rue, half-timbered houses"
+ },
+ {
+  "id": "S08",
+  "ref": "R08.jpg",
+  "w": 1200,
+  "h": 1600,
+  "tod": {
+   "preset": "day"
+  },
+  "cam": {
+   "pos": [
+    72,
+    10.4,
+    108
+   ],
+   "target": [
+    64,
+    17,
+    88
+   ],
+   "fov": 62,
+   "near": 0.05,
+   "far": 30000
+  },
+  "note": "stair lane (Escalier de la Poste)"
+ },
+ {
+  "id": "S09",
+  "ref": "R09.jpg",
+  "w": 1200,
+  "h": 1600,
+  "tod": {
+   "preset": "day"
+  },
+  "cam": {
+   "pos": [
+    30,
+    10.2,
+    114.8
+   ],
+   "target": [
+    45,
+    13.8,
+    115.3
+   ],
+   "fov": 66,
+   "near": 0.05,
+   "far": 30000
+  },
+  "note": "Porte du Roi"
+ },
+ {
+  "id": "S10",
+  "ref": "R10.jpg",
+  "w": 1600,
+  "h": 1067,
+  "tod": {
+   "preset": "day"
+  },
+  "cam": {
+   "pos": [
+    89.0,
+    34.6,
+    -64.3
+   ],
+   "target": [
+    150,
+    8,
+    -40
+   ],
+   "fov": 50,
+   "near": 0.05,
+   "far": 70000
+  },
+  "note": "rampart walk view over the bay"
+ },
+ {
+  "id": "S11",
+  "ref": "R11.jpg",
+  "w": 1600,
+  "h": 1200,
+  "tod": {
+   "preset": "night"
+  },
+  "cam": {
+   "pos": [
+    150,
+    22,
+    70
+   ],
+   "target": [
+    75,
+    38,
+    20
+   ],
+   "fov": 30,
+   "near": 0.3,
+   "far": 70000
+  },
+  "note": "village roofs at night",
+  "look": {
+   "uExposure": 0.35,
+   "uContrast": 1.32,
+   "uSaturation": 1.22,
+   "uShadowTint": [
+    -0.015,
+    0.0,
+    0.045
+   ],
+   "uHighlightTint": [
+    0.03,
+    0.012,
+    -0.035
+   ]
+  }
+ },
+ {
+  "id": "S12",
+  "ref": "R12.jpg",
+  "w": 1600,
+  "h": 1067,
+  "tod": {
+   "preset": "day"
+  },
+  "cam": {
+   "pos": [
+    0.0,
+    6.3,
+    806.0
+   ],
+   "target": [
+    0,
+    60,
+    0
+   ],
+   "fov": 15,
+   "near": 0.5,
+   "far": 70000
+  },
+  "note": "daylight silhouette from the south, low tide"
+ },
+ {
+  "id": "S13",
+  "ref": "R13.jpg",
+  "w": 1600,
+  "h": 1063,
+  "tod": {
+   "preset": "sunset",
+   "sunEl": -1,
+   "sunAz": 296
+  },
+  "cam": {
+   "pos": [
+    329.7,
+    8.5,
+    393.0
+   ],
+   "target": [
+    0,
+    60,
+    0
+   ],
+   "fov": 30,
+   "near": 0.5,
+   "far": 70000
+  },
+  "note": "sunset, lit, sky colours"
+ },
+ {
+  "id": "F01",
+  "still": false,
+  "w": 1920,
+  "h": 1080,
+  "tod": {
+   "preset": "dusk",
+   "sunEl": -2.5,
+   "sunAz": 300
+  },
+  "cam": {
+   "pos": [
+    -50.0,
+    5.8,
+    432.0
+   ],
+   "target": [
+    -20.0,
+    58.0,
+    0.0
+   ],
+   "fov": 38,
+   "near": 0.1,
+   "far": 70000
+  },
+  "film": {
+   "start": 0.0,
+   "dur": 7.0,
+   "keys": [
+    {
+     "t": 0,
+     "pos": [
+      -50.0,
+      5.8,
+      432.0
+     ],
+     "target": [
+      -20.0,
+      58.0,
+      0.0
+     ],
+     "fov": 38
+    },
+    {
+     "t": 1,
+     "pos": [
+      -45.27,
+      6.2,
+      417.91
+     ],
+     "target": [
+      -14.0,
+      58.0,
+      0.0
+     ],
+     "fov": 36
+    }
+   ]
+  },
+  "note": "R01 push"
+ },
+ {
+  "id": "F02",
+  "still": false,
+  "w": 1920,
+  "h": 1080,
+  "tod": {
+   "preset": "dusk",
+   "sunEl": -1.5,
+   "sunAz": 300
+  },
+  "cam": {
+   "pos": [
+    551.6,
+    9.5,
+    431.0
+   ],
+   "target": [
+    0,
+    55,
+    0
+   ],
+   "fov": 30,
+   "near": 0.5,
+   "far": 70000
+  },
+  "film": {
+   "start": 7.0,
+   "dur": 6.0,
+   "keys": [
+    {
+     "t": 0,
+     "pos": [
+      551.6,
+      9.5,
+      431.0
+     ],
+     "target": [
+      0,
+      55,
+      0
+     ],
+     "fov": 30
+    },
+    {
+     "t": 1,
+     "pos": [
+      496.3,
+      10.5,
+      479.3
+     ],
+     "target": [
+      0,
+      55,
+      0
+     ],
+     "fov": 30
+    }
+   ]
+  },
+  "note": "wet flats mirror slide"
+ },
+ {
+  "id": "F03",
+  "still": false,
+  "w": 1920,
+  "h": 1080,
+  "tod": {
+   "preset": "dusk",
+   "sunEl": -3.5,
+   "sunAz": 302,
+   "clouds": "wisps"
+  },
+  "cam": {
+   "pos": [
+    610.6,
+    40.0,
+    727.7
+   ],
+   "target": [
+    0.0,
+    45.0,
+    0.0
+   ],
+   "fov": 34,
+   "near": 0.5,
+   "far": 70000
+  },
+  "film": {
+   "start": 13.0,
+   "dur": 6.5,
+   "keys": [
+    {
+     "t": 0,
+     "pos": [
+      610.6,
+      40.0,
+      727.7
+     ],
+     "target": [
+      0.0,
+      45.0,
+      0.0
+     ],
+     "fov": 34
+    },
+    {
+     "t": 1,
+     "pos": [
+      357.9,
+      115.0,
+      530.6
+     ],
+     "target": [
+      0.0,
+      50.0,
+      0.0
+     ],
+     "fov": 34
+    }
+   ]
+  },
+  "note": "aerial rise from the south-east"
+ },
+ {
+  "id": "F04",
+  "still": false,
+  "w": 1920,
+  "h": 1080,
+  "tod": {
+   "preset": "blue",
+   "sunEl": -5.5,
+   "sunAz": 303
+  },
+  "cam": {
+   "pos": [
+    33.0,
+    10.12,
+    117.3
+   ],
+   "target": [
+    42.91,
+    11.32,
+    115.94
+   ],
+   "fov": 58,
+   "near": 0.05,
+   "far": 70000
+  },
+  "film": {
+   "start": 19.5,
+   "dur": 6.0,
+   "keys": [
+    {
+     "t": 0,
+     "pos": [
+      33.0,
+      10.12,
+      117.3
+     ],
+     "target": [
+      42.91,
+      11.32,
+      115.94
+     ],
+     "fov": 58
+    },
+    {
+     "t": 1,
+     "pos": [
+      39.5,
+      10.26,
+      116.4
+     ],
+     "target": [
+      48,
+      12.0,
+      114.8
+     ],
+     "fov": 58
+    }
+   ]
+  },
+  "note": "through the Porte du Roi",
+  "look": {
+   "uExposure": 1.6,
+   "uContrast": 1.32,
+   "uSaturation": 1.08,
+   "uShadowTint": [
+    -0.015,
+    0.0,
+    0.045
+   ],
+   "uHighlightTint": [
+    0.03,
+    0.012,
+    -0.035
+   ]
+  }
+ },
+ {
+  "id": "F05",
+  "still": false,
+  "w": 1920,
+  "h": 1080,
+  "tod": {
+   "preset": "blue",
+   "sunEl": -6,
+   "sunAz": 304
+  },
+  "cam": {
+   "pos": [
+    83.0,
+    9.9,
+    102.5
+   ],
+   "target": [
+    89.64,
+    12.86,
+    95.03
+   ],
+   "fov": 58,
+   "near": 0.05,
+   "far": 70000
+  },
+  "film": {
+   "start": 25.5,
+   "dur": 6.5,
+   "keys": [
+    {
+     "t": 0.0,
+     "pos": [
+      83.0,
+      9.9,
+      102.5
+     ],
+     "target": [
+      89.64,
+      12.86,
+      95.03
+     ],
+     "fov": 58
+    },
+    {
+     "t": 0.412,
+     "pos": [
+      87.0,
+      9.53,
+      98.0
+     ],
+     "target": [
+      93.16,
+      12.03,
+      90.12
+     ],
+     "fov": 58
+    },
+    {
+     "t": 1.0,
+     "pos": [
+      92.0,
+      9.83,
+      91.0
+     ],
+     "target": [
+      97.81,
+      12.33,
+      82.86
+     ],
+     "fov": 58
+    }
+   ]
+  },
+  "note": "Grande Rue uphill",
+  "look": {
+   "uExposure": 1.15,
+   "uContrast": 1.32,
+   "uSaturation": 1.08,
+   "uShadowTint": [
+    -0.015,
+    0.0,
+    0.045
+   ],
+   "uHighlightTint": [
+    0.03,
+    0.012,
+    -0.035
+   ]
+  }
+ },
+ {
+  "id": "F06",
+  "still": false,
+  "w": 1920,
+  "h": 1080,
+  "tod": {
+   "preset": "blue",
+   "sunEl": -6.5,
+   "sunAz": 304
+  },
+  "cam": {
+   "pos": [
+    185.0,
+    46.0,
+    95.0
+   ],
+   "target": [
+    40.0,
+    70.0,
+    0.0
+   ],
+   "fov": 40,
+   "near": 0.3,
+   "far": 70000
+  },
+  "film": {
+   "start": 32.0,
+   "dur": 6.0,
+   "keys": [
+    {
+     "t": 0,
+     "pos": [
+      185.0,
+      46.0,
+      95.0
+     ],
+     "target": [
+      40.0,
+      70.0,
+      0.0
+     ],
+     "fov": 40
+    },
+    {
+     "t": 1,
+     "pos": [
+      160.0,
+      50.0,
+      72.0
+     ],
+     "target": [
+      30.0,
+      76.0,
+      -4.0
+     ],
+     "fov": 40
+    }
+   ]
+  },
+  "note": "blue-hour glide over the village roofs to the floodlit abbey",
+  "look": {
+   "uExposure": 1.4,
+   "uContrast": 1.32,
+   "uSaturation": 1.08,
+   "uShadowTint": [
+    -0.015,
+    0.0,
+    0.045
+   ],
+   "uHighlightTint": [
+    0.03,
+    0.012,
+    -0.035
+   ]
+  }
+ },
+ {
+  "id": "F07",
+  "still": false,
+  "w": 1920,
+  "h": 1080,
+  "tod": {
+   "preset": "blue",
+   "sunEl": -6.8,
+   "sunAz": 305
+  },
+  "cam": {
+   "pos": [
+    -6.0,
+    8.2,
+    330.0
+   ],
+   "target": [
+    0,
+    64,
+    0
+   ],
+   "fov": 40,
+   "near": 0.5,
+   "far": 70000
+  },
+  "film": {
+   "start": 38.0,
+   "dur": 6.0,
+   "keys": [
+    {
+     "t": 0,
+     "pos": [
+      -6.0,
+      8.2,
+      330.0
+     ],
+     "target": [
+      0,
+      64,
+      0
+     ],
+     "fov": 40
+    },
+    {
+     "t": 1,
+     "pos": [
+      -4.0,
+      8.4,
+      300.0
+     ],
+     "target": [
+      0,
+      66,
+      0
+     ],
+     "fov": 40
+    }
+   ]
+  },
+  "note": "blue hour push toward the floodlit mount from the south esplanade",
+  "look": {
+   "uExposure": 1.5,
+   "uContrast": 1.32,
+   "uSaturation": 1.08,
+   "uShadowTint": [
+    -0.015,
+    0.0,
+    0.045
+   ],
+   "uHighlightTint": [
+    0.03,
+    0.012,
+    -0.035
+   ]
+  }
+ },
+ {
+  "id": "F08",
+  "still": false,
+  "w": 1920,
+  "h": 1080,
+  "tod": {
+   "preset": "blue",
+   "sunEl": -7,
+   "sunAz": 305
+  },
+  "cam": {
+   "pos": [
+    55.0,
+    118.0,
+    62.0
+   ],
+   "target": [
+    2.0,
+    128.0,
+    4.0
+   ],
+   "fov": 34,
+   "near": 0.5,
+   "far": 70000
+  },
+  "film": {
+   "start": 44.0,
+   "dur": 6.0,
+   "keys": [
+    {
+     "t": 0,
+     "pos": [
+      55.0,
+      118.0,
+      62.0
+     ],
+     "target": [
+      2.0,
+      128.0,
+      4.0
+     ],
+     "fov": 34
+    },
+    {
+     "t": 1,
+     "pos": [
+      30.0,
+      150.0,
+      34.0
+     ],
+     "target": [
+      3.4,
+      161.5,
+      3.0
+     ],
+     "fov": 30
+    }
+   ]
+  },
+  "note": "spire tilt up",
+  "look": {
+   "uExposure": 1.6,
+   "uContrast": 1.32,
+   "uSaturation": 1.22,
+   "uShadowTint": [
+    -0.015,
+    0.0,
+    0.045
+   ],
+   "uHighlightTint": [
+    0.03,
+    0.012,
+    -0.035
+   ]
+  }
+ },
+ {
+  "id": "F09",
+  "still": false,
+  "w": 1920,
+  "h": 1080,
+  "tod": {
+   "preset": "blue",
+   "sunEl": -7.5,
+   "sunAz": 305
+  },
+  "cam": {
+   "pos": [
+    -165.0,
+    125.0,
+    -295.8
+   ],
+   "target": [
+    0.0,
+    75.0,
+    -10.0
+   ],
+   "fov": 38,
+   "near": 0.5,
+   "far": 70000
+  },
+  "film": {
+   "start": 50.0,
+   "dur": 6.0,
+   "keys": [
+    {
+     "t": 0.0,
+     "pos": [
+      -165.0,
+      125.0,
+      -295.8
+     ],
+     "target": [
+      0.0,
+      75.0,
+      -10.0
+     ],
+     "fov": 38
+    },
+    {
+     "t": 0.25,
+     "pos": [
+      -99.2,
+      125.0,
+      -324.7
+     ],
+     "target": [
+      0.0,
+      75.0,
+      -10.0
+     ],
+     "fov": 38
+    },
+    {
+     "t": 0.5,
+     "pos": [
+      -28.8,
+      125.0,
+      -338.7
+     ],
+     "target": [
+      0.0,
+      75.0,
+      -10.0
+     ],
+     "fov": 38
+    },
+    {
+     "t": 0.75,
+     "pos": [
+      43.1,
+      125.0,
+      -337.2
+     ],
+     "target": [
+      0.0,
+      75.0,
+      -10.0
+     ],
+     "fov": 38
+    },
+    {
+     "t": 1.0,
+     "pos": [
+      112.9,
+      125.0,
+      -320.1
+     ],
+     "target": [
+      0.0,
+      75.0,
+      -10.0
+     ],
+     "fov": 38
+    }
+   ]
+  },
+  "note": "aerial orbit north",
+  "look": {
+   "uExposure": 1.1,
+   "uContrast": 1.32,
+   "uSaturation": 1.22,
+   "uShadowTint": [
+    -0.015,
+    0.0,
+    0.045
+   ],
+   "uHighlightTint": [
+    0.03,
+    0.012,
+    -0.035
+   ]
+  }
+ },
+ {
+  "id": "F10",
+  "still": false,
+  "w": 1920,
+  "h": 1080,
+  "tod": {
+   "preset": "night",
+   "sunEl": -10,
+   "sunAz": 308
+  },
+  "cam": {
+   "pos": [
+    -226.0,
+    5.2,
+    788.2
+   ],
+   "target": [
+    0,
+    58,
+    0
+   ],
+   "fov": 30,
+   "near": 0.5,
+   "far": 70000
+  },
+  "film": {
+   "start": 56.0,
+   "dur": 4.0,
+   "keys": [
+    {
+     "t": 0,
+     "pos": [
+      -226.0,
+      5.2,
+      788.2
+     ],
+     "target": [
+      0,
+      58,
+      0
+     ],
+     "fov": 30
+    },
+    {
+     "t": 1,
+     "pos": [
+      -248.1,
+      5.6,
+      865.1
+     ],
+     "target": [
+      0,
+      58,
+      0
+     ],
+     "fov": 30
+    }
+   ]
+  },
+  "note": "final wide night",
+  "look": {
+   "uExposure": 0.75,
+   "uContrast": 1.32,
+   "uSaturation": 1.22,
+   "uShadowTint": [
+    -0.015,
+    0.0,
+    0.045
+   ],
+   "uHighlightTint": [
+    0.03,
+    0.012,
+    -0.035
+   ],
+   "uHalation": 0.03
+  }
+ }
+]

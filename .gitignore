@@ -1,0 +1,9 @@
+node_modules/
+.cache/
+out/
+frames/
+cook/
+/data/
+audio/candidates/
+*.log
+release/
