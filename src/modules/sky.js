@@ -13,7 +13,7 @@ import { ATMO } from '../core/atmosphere.js';
 import { NOISE_GLSL } from '../core/glsl.js';
 import { ATMO_HEAD, ATMO_FUNCS, TRANS_BAKE, MS_BAKE } from '../sky/atmo_glsl.js';
 import { SKY_BAKE, FOG_BAKE, CLOUD_BAKE } from '../sky/sky_glsl.js';
-import { CLOUD_SETS, SHOT_SKY, defaultClouds, defaultHaze, exposureKey } from '../sky/presets.js';
+import { CLOUD_SETS, shotSky, defaultClouds, defaultHaze, exposureKey } from '../sky/presets.js';
 import { cpuSunTransmittance } from '../sky/cpu_atmo.js';
 
 const SUN_RAD = 0.004650;          // angular radius of the sun (rad)
@@ -73,7 +73,7 @@ void main() {
     if (uDetail > 0.0 && d.y > 0.015 && a < 0.995 && a > 0.005) {
       vec2 q = pp * 40.0 + 7.3;
       float n = msm_vnoise(q) * 0.62 + msm_vnoise(q * 2.7 + 13.1) * 0.38 - 0.5;
-      float edge = 4.0 * a * (1.0 - a) * smoothstep(0.015, 0.12, d.y);
+      float edge = 4.0 * a * (1.0 - a) * smoothstep(0.06, 0.2, d.y);
       float a2 = clamp(a + n * uDetail * edge, 0.0, 1.0);
       c.rgb *= (1.0 - a2) / max(1.0 - a, 1e-3);
       a = a2;
@@ -165,7 +165,7 @@ const num = (v, d) => (v === undefined || v === null || v === '' || Number.isNaN
 
 function resolveSky(tod, ctx) {
   const P = ctx.params || {};
-  const shot = (P.shot && SHOT_SKY[P.shot]) || {};
+  const shot = shotSky(P.shot);
   const pick = (k) => (P[k] !== undefined ? P[k] : tod[k] !== undefined ? tod[k] : shot[k]);
   const clouds = String(pick('clouds') || defaultClouds(tod.sunEl));
   return {
@@ -307,7 +307,7 @@ export async function build(ctx) {
         const lumCloudy = Math.max(acc / w, 1e-14);
         lumUp = Math.exp(Math.log(lumClear) * 0.5 + Math.log(lumCloudy) * 0.5);
       }
-      const expo = exposureKey(tod.sunEl) * cfg.exposure / lumUp;
+      const expo = exposureKey(tod.sunEl) * cfg.exposure * (mainL?.expo ?? 1) / lumUp;
       sky.exposure = expo;
       // 4. sky texture
       mSky.uniforms.uExpo.value = expo; mSky.uniforms.uSkyIrr.value.set(...Esky); mSky.uniforms.uSteps.value = 40;
@@ -336,10 +336,11 @@ export async function build(ctx) {
       const sc = sunIrr.map((v) => v * expo);
       const mx = Math.max(...sc, 1e-12);
       sunLight.color.setRGB(sc[0] / mx, sc[1] / mx, sc[2] / mx, THREE.LinearSRGBColorSpace);
-      sunLight.intensity = mx;
+      const sunScale = mainL?.sunScale ?? 1;
+      sunLight.intensity = mx * sunScale;
       sunLight.position.copy(sunDir).multiplyScalar(5000);
       sunLight.visible = sunDir.y > -0.02;
-      c.registry.sun = { dir: sunDir.clone(), color: sunLight.color.clone(), intensity: mx, light: sunLight, exposure: expo };
+      c.registry.sun = { dir: sunDir.clone(), color: sunLight.color.clone(), intensity: mx * sunScale, light: sunLight, exposure: expo };
       sky.info = { clouds: cfg.clouds, expo: +expo.toPrecision(4), lumUp: +lumUp.toPrecision(4), lumClear: +lumClear.toPrecision(4), bake_ms: Math.round(performance.now() - t0), sun: sc.map((v) => +v.toFixed(4)) };
       c.stats.sky = sky.info;
       console.log('[sky] tod', JSON.stringify(tod), JSON.stringify(sky.info));

@@ -91,11 +91,11 @@ export function groundUniforms(hf, tex, bayTex, site) {
   };
 }
 
-export function makeTerrainMaterial(ctx, { ground, cls, clsRect, tex, mirror, levels }) {
+export function makeTerrainMaterial(ctx, { ground, cls, clsRect, poolTex, tex, mirror, levels }) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 });
   const U = {
     ...ground,
-    uCls: { value: cls }, uRCls: { value: clsRect },
+    uMudOn: { value: ctx.params?.shot === 'F07' ? 1 : 0 }, uNoMarsh: { value: new THREE.Vector3(ctx.params?.shot === 'F02' ? 524 : 1e6, 455, 280) }, uCls: { value: cls }, uRCls: { value: clsRect }, uPool: { value: poolTex },
     uRip: { value: tex.rip }, uDet: { value: tex.det },
     uSea: { value: levels.sea }, uRiver: { value: levels.river },
     uMarshDSM: { value: 5.3 }, uMarshOld: { value: 5.4 },
@@ -113,7 +113,7 @@ varying vec3 vTW;
 ${NOISE_GLSL}
 ${GROUND_GLSL}
 ${MIRROR_GLSL}
-uniform sampler2D uCls, uRip, uDet; uniform vec4 uRCls; uniform float uSea, uRiver, uMarshDSM, uMarshOld;
+uniform sampler2D uCls, uRip, uDet, uPool; uniform vec3 uNoMarsh; uniform float uMudOn; uniform vec4 uRCls; uniform float uSea, uRiver, uMarshDSM, uMarshOld;
 vec3 sRGB(float r, float g, float b) { return pow(vec3(r, g, b), vec3(2.2)); }
 `;
     const surf = /* glsl */ `
@@ -147,10 +147,28 @@ float lvl = uSea;
 float above = h - lvl;
 // ---------------- tidal silt
 float runnel = smoothstep(0.05, 0.3, msm_fbm(wp.xz * 0.011 + vec2(nL * 0.6, 3.0), 4)) * (1.0 - smoothstep(2.5, 4.5, above));
-float wet = max(1.0 - smoothstep(0.05, 0.75 + 0.45 * nM, above), runnel * 0.9);
+// fine dendritic rivulets (glossy water threads) draining toward the channels, close to the water line
+vec2 rq = wp.xz * 0.09 + vec2(nM * 1.3, nL * 2.0);
+float riv = 1.0 - abs(msm_gnoise(rq) + 0.5 * msm_gnoise(rq * 2.7 + 5.0));
+// coarser reticulated drainage network (5-25 m cells) that reads from the air: water threads + films between bars
+vec2 rq2 = vec2(wp.x * 0.03, wp.z * 0.011) + vec2(nL * 1.7, nM * 0.9); // elongated along the ebb flow (north)
+float net = 1.0 - abs(msm_gnoise(rq2) + 0.45 * msm_gnoise(rq2 * 2.3 + 1.7));
+net = smoothstep(0.9, 0.965, net) * (1.0 - smoothstep(0.9, 1.9, above));
+riv = smoothstep(0.88, 0.97, riv) * (1.0 - smoothstep(1.4, 3.2, above)) * (1.0 - smoothstep(250.0, 900.0, camD));
+riv = max(riv, net);
+// ebb ripple bars: long shallow water films between low sand ridges, parallel to the shore (east-west), near view
+float barN = msm_gnoise(vec2(wp.x * 0.018 + nM * 0.8, wp.z * 0.22 + nL * 3.0)) + 0.35 * msm_gnoise(vec2(wp.x * 0.06, wp.z * 0.6));
+float bars = smoothstep(0.5, 0.62, barN) * (1.0 - smoothstep(1.4, 2.1, above)) * (1.0 - smoothstep(180.0, 520.0, camD)) * smoothstep(0.05, 0.3, above);
+riv = max(riv, bars * 0.9);
+float beachD = 1.0 - smoothstep(uNoMarsh.z * 0.8, uNoMarsh.z, length(wp.xz - uNoMarsh.xy));
+// the raised sand apron around the mount's foot and under the passerelle (target F03): dry, pale, matte
+float apron = (1.0 - smoothstep(230.0, 330.0, dMount + 40.0 * nM)) * (1.0 - isl);
+riv *= 1.0 - apron;
+float wet = max(max(1.0 - smoothstep(0.1, mix(2.0 + 0.6 * nM, 0.35, beachD), above), runnel * 0.9 * (1.0 - beachD)), riv * (1.0 - beachD));
 float damp = max(1.0 - smoothstep(0.4, 3.2 + 1.2 * nM, above), smoothstep(-0.25, 0.25, nL + 0.5 * nM) * (1.0 - smoothstep(3.5, 6.0, above)));
+wet *= 1.0 - 0.85 * apron; damp *= 1.0 - 0.6 * apron;
 float pool = smoothstep(0.015, 0.06, hb - h + 0.01 * nS) * (1.0 - smoothstep(1.2, 2.6, above));
-pool *= smoothstep(0.98, 0.995, nW.y);
+pool *= smoothstep(0.98, 0.995, nW.y) * (1.0 - smoothstep(250.0, 500.0, camD)); // far: pools read as noisy pale cells
 // ripples (only near, on silt)
 vec2 rd = vec2(cos(nL * 2.5 + 0.6), sin(nL * 2.5 + 0.6));
 vec2 ruv = vec2(dot(wp.xz, rd), dot(wp.xz, vec2(-rd.y, rd.x))) / 2.0;
@@ -160,29 +178,41 @@ float ripF = (1.0 - smoothstep(40.0, 220.0, camD)) * smoothstep(-0.2, 0.6, nM + 
 float trough = (1.0 - rp.z) * ripF;
 vec3 cDry = sRGB(0.64, 0.60, 0.53) * (0.9 + 0.2 * dt.r) * (0.94 + 0.12 * nM);
 vec3 cDamp = sRGB(0.40, 0.37, 0.33) * (0.92 + 0.16 * dt.r);
-vec3 cWet = sRGB(0.33, 0.315, 0.29) * (0.9 + 0.2 * dt.r);
+vec3 cWet = sRGB(0.23, 0.22, 0.205) * (0.9 + 0.2 * dt.r);
 vec3 silt = mix(cDry, cDamp, damp);
 silt = mix(silt, cWet, max(wet, trough * 0.6 * damp));
 float siltR = mix(0.92, 0.42, damp);
-siltR = mix(siltR, 0.11 + 0.08 * dt.r, wet);
+siltR = mix(siltR, 0.16 + 0.1 * dt.r, wet);
 siltR = mix(siltR, 0.08, trough * damp * 0.8);
-float refl = max(wet, trough * damp * 0.7) * 0.95;
+float refl = max(wet * mix(0.2, 0.72, beachD), trough * damp * 0.3) * 0.95; // bare wet sand: darker, less mirror than the water threads
+refl *= 1.0 - 0.9 * apron;
 // pools: standing film of water -> mirror
 silt = mix(silt, cWet * 0.75, pool);
 siltR = mix(siltR, 0.03, pool);
 refl = max(refl, pool);
+silt *= mix(1.0, 0.62, wet * (1.0 - riv));
+silt = mix(silt, cDry * 1.15, apron * 0.8); // apron: pale dry sand
+silt = mix(silt, cWet * 0.7, riv); siltR = mix(siltR, 0.02, riv); refl = max(refl, riv);
 // ---------------- salt marsh (herbus)
 // DSM zone (present-day LiDAR, ~1.3 m below the old DTM on the flats): herbus west of the Couesnon from ~3.75 m
-float mLvl = inDSM ? mix(uMarshDSM, 3.75, 1.0 - smoothstep(-260.0, -170.0, wp.x)) + (wp.x < 20.0 && wp.z > 120.0 ? -0.6 : 3.0 * (1.0 - smoothstep(260.0, 420.0, dMount))) : uMarshOld;
+float mLvl = inDSM ? mix(uMarshDSM, 3.75, 1.0 - smoothstep(-260.0, -170.0, wp.x)) + (wp.x < 20.0 && wp.z > 120.0 ? -0.6 - 0.6 * smoothstep(-35.0, -20.0, wp.x) * (1.0 - smoothstep(35.0, 50.0, wp.x)) * smoothstep(255.0, 275.0, wp.z) * (1.0 - smoothstep(370.0, 390.0, wp.z)) : 3.0 * (1.0 - smoothstep(260.0, 420.0, dMount))) : uMarshOld;
+if (uMudOn > 0.5 && length(wp.xz - vec2(-40.0, 250.0)) < 230.0) mLvl = min(mLvl, 4.45); // F07 marsh dressing (matches grass.js)
 float mEdge = h + 0.22 * nM + 0.08 * nS - mLvl;
 float marsh = smoothstep(-0.03, 0.03, mEdge) * (1.0 - smoothstep(0.35, 0.6, slope)) * (1.0 - isl);
 marsh *= 1.0 - smoothstep(9.5, 11.0, h); // not on hills
+marsh *= smoothstep(0.05, 0.3, above + 0.1 * nS);
+marsh *= smoothstep(uNoMarsh.z * 0.8, uNoMarsh.z, length(wp.xz - uNoMarsh.xy)); // shot beach dressing: bare sand // the swash zone at the water line stays bare sand / mud
 vec3 mA = sRGB(0.30, 0.36, 0.17), mB = sRGB(0.43, 0.45, 0.24), mC = sRGB(0.62, 0.57, 0.37), mD = sRGB(0.22, 0.27, 0.13);
 float mk = nL * 1.4 + nM * 0.9;
 vec3 mc = mix(mA, mB, smoothstep(-0.3, 0.3, mk));
 mc = mix(mc, mC, smoothstep(0.25, 0.7, nM + 0.4 * nL) * 0.8);
 mc = mix(mc, mD, smoothstep(0.2, 0.6, -nM - 0.3 * nL) * 0.6);
 mc *= mix(1.0, 0.7 + 0.6 * dt.g, fadeS);
+// marsh mud: the creek beds and pans just below the herbus level are dark, cracked, glossy clay, not rippled sand
+float mmud = uMudOn * max(smoothstep(-1.8, -0.4, mEdge), smoothstep(3.7, 4.3, h) * (1.0 - smoothstep(-0.1, 0.0, mEdge)) * smoothstep(100.0, 140.0, wp.z) * (1.0 - smoothstep(450.0, 520.0, dMount))) * (1.0 - marsh) * (1.0 - isl) * (1.0 - beachD) * smoothstep(0.02, 0.2, above) * (1.0 - smoothstep(0.35, 0.6, slope));
+vec3 ck = msm_worley(wp.xz * 1.6 + nS * 0.3);
+float crack = 1.0 - smoothstep(0.02, 0.07, ck.y - ck.x);
+vec3 mudC = sRGB(0.21, 0.20, 0.18) * (0.85 + 0.3 * dt.r) * mix(1.0, 0.55, crack * fadeS);
 // eroded edge band: bare dark mud on the micro-cliff
 float cliff = smoothstep(0.12, 0.35, slope) * smoothstep(-0.6, 0.1, mEdge) * (1.0 - smoothstep(0.1, 0.4, mEdge));
 // ---------------- far land: fields, hedgerows, woods, hamlets
@@ -214,20 +244,64 @@ icol = mix(icol, gravel, cl.b);
 float iR = mix(0.95, 0.8, cl.b);
 // ---------------- compose
 vec3 col = silt; float rough = siltR;
+col = mix(col, mudC, mmud); rough = mix(rough, mix(0.22, 0.6, crack * fadeS), mmud); refl = mix(refl, 0.62 * (1.0 - crack * fadeS), mmud);
 col = mix(col, mc, marsh); rough = mix(rough, 0.88, marsh); refl *= 1.0 - marsh;
+if (uMudOn > 0.5) { float bare = smoothstep(-0.1, -0.4, msm_gnoise(wp.xz * 0.32 + vec2(11.0, 0.0)) + 0.55 * msm_gnoise(wp.xz * 0.9 + vec2(3.0, -7.0))) * marsh; col = mix(col, mudC, bare); rough = mix(rough, 0.2, bare); refl = max(refl, 0.5 * bare); }
 col = mix(col, sRGB(0.28, 0.27, 0.24), cliff * 0.7);
 col = mix(col, land, landF); rough = mix(rough, 0.9, landF); refl *= 1.0 - landF;
 col = mix(col, icol, isl * (1.0 - cl.g)); rough = mix(rough, iR, isl); refl *= 1.0 - isl;
 col = mix(col, gr, rock); rough = mix(rough, 0.78, rock); refl *= 1.0 - rock;
+// marsh pools: standing water film between the tussocks, mirrors the sky and the lit mount
+float mpool = (cuv.x > 0.0 && cuv.y > 0.0 && cuv.x < 1.0 && cuv.y < 1.0 ? texture(uPool, cuv).r : 0.0) * marsh * (1.0 - rock) * (1.0 - landF);
+float mrim = (cuv.x > 0.0 && cuv.y > 0.0 && cuv.x < 1.0 && cuv.y < 1.0 ? smoothstep(0.0, 0.25, textureLod(uPool, cuv, 2.0).r) : 0.0) * marsh * (1.0 - rock) * (1.0 - landF);
+col = mix(col, sRGB(0.24, 0.22, 0.19), mrim * (1.0 - mpool)); rough = mix(rough, 0.18, mrim * (1.0 - mpool)); refl = max(refl, 0.5 * mrim * (1.0 - mpool) * uMudOn); // bare wet mud around the pools (sky sheen)
+col = mix(col, sRGB(0.12, 0.12, 0.11), mpool); rough = mix(rough, 0.015, mpool); refl = max(refl, mpool);
+// shot beach (F02): warm brown sand, darker and smoother where wet
+{ // F02 beach: grey-brown sand, coarse grain, scattered dark grit and shell bits, darker wet band at the swash
+  float gr2 = msm_gnoise(wp.xz * 9.0) * 0.5 + 0.5, grit = smoothstep(0.78, 0.9, msm_gnoise(wp.xz * 23.0 + 5.0) * 0.5 + 0.5);
+  vec3 bs = mix(sRGB(0.52, 0.46, 0.39), sRGB(0.30, 0.27, 0.23), wet) * (0.8 + 0.35 * dt.r) * (0.85 + 0.3 * gr2);
+  float near2 = 1.0 - smoothstep(10.0, 90.0, camD);
+  bs *= 0.75 + 0.5 * (msm_gnoise(wp.xz * 3.1 + 2.0) * 0.5 + 0.5) * near2 + 0.25 * (1.0 - near2); // clumpy coarse sand
+  bs = mix(bs, sRGB(0.12, 0.11, 0.10), grit * 0.75 * max(fadeS, near2));
+  float spot = smoothstep(0.2, 0.6, msm_gnoise(wp.xz * 1.7 + 11.0) * 0.6 + msm_gnoise(wp.xz * 5.3) * 0.4);
+  bs *= 1.0 - 0.45 * spot * (1.0 - smoothstep(40.0, 160.0, camD)); // footprints / pebble clusters / damp blotches
+  col = mix(col, bs, beachD * (1.0 - rock)); rough = mix(rough, mix(0.66, 0.3, wet), beachD * (1.0 - rock)); } // uniform: damp-patch roughness made dark sky-specular blobs
+// F07 blue hour: the marsh / mud read lighter in the target (sky-lit grey-green); lift the far-field albedo
+col *= mix(1.0, 2.2, uMudOn * (1.0 - isl) * (1.0 - rock));
+// the sand at the camera's feet is wet, dark and rippled (water just drained off), not pale dry silt
+float nearWet = (1.0 - smoothstep(8.0, 70.0, camD)) * (1.0 - marsh) * (1.0 - isl) * (1.0 - landF) * (1.0 - beachD) * (1.0 - rock);
+col = mix(col, cWet * (0.8 + 0.4 * dt.r), nearWet * 0.8); rough = mix(rough, 0.1, nearWet * 0.8); refl = max(refl, 0.6 * nearWet);
 diffuseColor.rgb = col;
 float msmRough = clamp(rough, 0.02, 1.0);
-float msmRefl = clamp(refl, 0.0, 1.0) * smoothstep(0.9, 0.98, nW.y);
+float msmRefl = clamp(refl, 0.0, 1.0) * (1.0 - beachD * smoothstep(0.03, 0.15, h - uMirrorLevel)) * smoothstep(0.9, 0.98, nW.y);
 // detail normal (world): ripples near, grain
-vec3 nD = nW;
-nD.xz -= rg * 0.9 * ripF * (1.0 - marsh) * (1.0 - isl) * (1.0 - landF);
+vec3 nD = nW; float msmRippleT = 0.0;
+nD.xz -= rg * 1.4 * ripF * (1.0 - mmud) * (1.0 - marsh) * (1.0 - isl) * (1.0 - landF);
+// near-field current ripples (~9 cm wavelength, sinuous crests): crisp marks at the camera's feet (F01 foreground)
+float nearR = (1.0 - smoothstep(20.0, 110.0, camD)) * (1.0 - marsh) * (1.0 - isl) * (1.0 - landF) * (1.0 - pool) * (1.0 - beachD);
+if (nearR > 0.0) {
+  // current ripples ~0.3 m (wavy, bifurcating crests), faded by their screen footprint (no moire)
+  vec2 rdn = normalize(vec2(0.35, 1.0) + 0.3 * vec2(nM, nL));
+  float ph = dot(wp.xz, rdn) * (6.2832 / 0.6) + 4.0 * msm_gnoise(wp.xz * 0.3) + 1.5 * msm_gnoise(wp.xz * 1.1 + 7.0);
+  float aa = 1.0 - smoothstep(1.4, 2.8, fwidth(ph));
+  float sl = cos(ph) + 0.35 * cos(2.0 * ph + 1.0); // asymmetric crests
+  nD.xz += rdn * sl * 0.5 * nearR * aa;
+  msmRippleT = (0.5 - 0.5 * sin(ph)) * nearR * aa; // trough: water held -> darker, glossier
+}
+diffuseColor.rgb *= 1.0 - 0.35 * msmRippleT; msmRough = mix(msmRough, 0.05, msmRippleT); msmRefl = max(msmRefl, 0.75 * msmRippleT * smoothstep(0.9, 0.98, nW.y));
 nD.xz += (vec2(dt.r, dt.a) - 0.5) * 0.25 * fadeS * (marsh + rock * 1.5 + isl * 0.6);
-nD = normalize(nD);
+nD = normalize(mix(nD, vec3(0.0, 1.0, 0.0), beachD * 0.5)); // smooth the dressed beach's broad undulations
+nD.xz += (vec2(dt.r, dt.a) - 0.5) * 0.35 * beachD * fadeS;
+{ // beach grain relief: sand clumps and small stones read at the grazing F02 view (gradient of two noise octaves)
+  float bn = 1.0 - smoothstep(15.0, 120.0, camD);
+  vec2 q1 = wp.xz * 2.3, q2 = wp.xz * 7.1 + 3.0; float e1 = 0.15;
+  vec2 g1 = vec2(msm_gnoise(q1 + vec2(e1, 0.0)) - msm_gnoise(q1 - vec2(e1, 0.0)), msm_gnoise(q1 + vec2(0.0, e1)) - msm_gnoise(q1 - vec2(0.0, e1)));
+  vec2 g2 = vec2(msm_gnoise(q2 + vec2(e1, 0.0)) - msm_gnoise(q2 - vec2(e1, 0.0)), msm_gnoise(q2 + vec2(0.0, e1)) - msm_gnoise(q2 - vec2(0.0, e1)));
+  nD.xz -= (g1 * 1.6 + g2 * 0.9) * beachD * bn;
+}
+nD = normalize(mix(nD, vec3(0.0, 1.0, 0.0), max(mpool * 0.97, mrim * (1.0 - mpool) * 0.75))); // standing water in the marsh pans is flat: clean mirror
 vec3 msmNW = nD;
+float msmThread = riv * (1.0 - beachD) * (1.0 - marsh);
 `;
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + pars)
@@ -237,12 +311,14 @@ vec3 msmNW = nD;
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
 #if defined( RE_IndirectSpecular )
 if (uMirrorOn > 0.5 && msmRefl > 0.001) {
-  float lod = clamp(msmRough * 14.0, 0.0, 5.0) + 0.5;
+  float lod = clamp(msmRough * 26.0, 0.0, 6.5) + 0.5; // damp / wet sand: a soft sheen, only standing water mirrors
   vec3 mr = msmMirror(wp, msmNW.xz * 0.06, lod);
-  radiance = mix(radiance, mr, msmRefl * msmMirrorW);
+  float mW = msmMirrorW; vec3 mrB = msmMirror(wp, msmNW.xz * 0.06, 6.5); // blurred edge sky (no stretched edge-row streaks)
+  mr = mix(mrB, mr, mW);
+  radiance = mix(radiance, mr * (1.0 + 2.2 * msmThread), msmRefl * max(mW, 0.9)); // standing water threads: brighter sky sheen // reflections leaving the mirror image: the clamped edge row is the sky just above the frame
 }
 #endif`);
   };
-  mat.customProgramCacheKey = () => 'msm-terrain-v1';
+  mat.customProgramCacheKey = () => 'msm-terrain-v2';
   return mat;
 }

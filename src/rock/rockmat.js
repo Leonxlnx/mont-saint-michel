@@ -146,10 +146,12 @@ vec3 rkTriN(vec3 p, vec3 n, vec3 w) {
   float steep = 1.0 - smoothstep(0.15, 0.75, up);
   alb *= mix(1.0, mix(0.55, 0.85, mid.a), steep);
   alb *= mix(vec3(1.0), vec3(1.05, 0.95, 0.82), steep * smoothstep(0.4, 0.7, mid.b));
-  alb *= mix(0.55, 1.05, big.a * 0.6 + mid.a * 0.4);
+  alb *= mix(0.45, 0.9, big.a * 0.6 + mid.a * 0.4);
   // soil, moss and grass caught on ledges and tops (patchy)
-  float green = smoothstep(0.35, 0.75, up) * smoothstep(0.36, 0.56, mid.g + 0.25 * big.g) * smoothstep(uRkTide + 1.0, uRkTide + 3.0, p.y);
-  alb = mix(alb, mix(vec3(0.045, 0.06, 0.02), vec3(0.09, 0.10, 0.03), dat.a), green);
+  float green = smoothstep(0.25, 0.65, up) * smoothstep(0.32, 0.5, mid.g + 0.3 * big.g) * smoothstep(uRkTide + 1.0, uRkTide + 3.0, p.y);
+  alb = mix(alb, mix(vec3(0.05, 0.085, 0.02), vec3(0.11, 0.15, 0.035), dat.a), green);
+  // large-scale hue: cool grey granite vs warm ochre-brown weathered rinds
+  alb *= mix(vec3(0.92, 0.95, 1.0), vec3(1.12, 0.98, 0.8), smoothstep(0.35, 0.65, big.b));
   // rain streaks: vertically stretched stain under ledges on steep faces
   vec4 st = rkTri(tRkDat, vec3(p.x, p.y * 0.08, p.z) * (1.0 / 4.0) + 0.17, w);
   float streak = smoothstep(0.45, 0.8, st.b) * (1.0 - abs(up)) * 0.55;

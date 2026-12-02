@@ -65,10 +65,26 @@ export function resample(pts, step) {
   return out;
 }
 
-export function widthTo(x, z, nx, nz, obst, cap, def) {
+// wall lines (city walls, retaining walls, garden walls) as 0.45 m thick obstacles for street widths
+export function wallSegs(site) {
+  const segs = [];
+  for (const w of site.osm.walls || []) {
+    const P = w.pts; if (!P || P.length < 2) continue;
+    for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1]; segs.push({ a, b, bb: [Math.min(a[0], b[0]) - 0.5, Math.min(a[1], b[1]) - 0.5, Math.max(a[0], b[0]) + 0.5, Math.max(a[1], b[1]) + 0.5] }); }
+  }
+  return segs;
+}
+function nearSeg(px, pz, s, r) {
+  const b = s.bb; if (px < b[0] || px > b[2] || pz < b[1] || pz > b[3]) return false;
+  const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1]; const L = dx * dx + dz * dz || 1e-9;
+  const t = Math.max(0, Math.min(1, ((px - s.a[0]) * dx + (pz - s.a[1]) * dz) / L));
+  return Math.hypot(px - s.a[0] - t * dx, pz - s.a[1] - t * dz) < r;
+}
+export function widthTo(x, z, nx, nz, obst, cap, def, walls = null) {
   for (let d = 0.3; d <= cap; d += 0.1) {
     const px = x + nx * d, pz = z + nz * d;
     for (const o of obst) { const b = o.bb; if (px < b[0] || px > b[2] || pz < b[1] || pz > b[3]) continue; if (pointInPoly(px, pz, o.P)) return Math.max(0.5, d - 0.02); }
+    if (walls) for (const s of walls) if (nearSeg(px, pz, s, 0.3)) return Math.max(0.5, d - 0.05);
   }
   return def;
 }
@@ -77,8 +93,9 @@ export function streetCorridors(site) {
   if (cache.has(site)) return cache.get(site);
   const W = collectWays(site);
   const obst = obstaclePolys(site);
+  const walls = wallSegs(site);
   const lines = [{ id: 'grande-rue', pts: grandeRueLine(W.grande), kind: 'street', cap: 3.2, def: 1.8, name: 'Grande Rue', main: true }];
-  for (const w of W.lanes) lines.push({ id: w.id, pts: w.pts, kind: 'lane', cap: w.t.highway === 'service' ? 3.0 : 1.8, def: w.t.highway === 'pedestrian' ? 1.6 : 0.9, name: w.t.name || '', tags: w.t });
+  for (const w of W.lanes) lines.push({ id: w.id, pts: w.pts, kind: 'lane', cap: w.t.highway === 'service' ? 6.0 : w.t.highway === 'pedestrian' ? 3.0 : 1.8, def: w.t.highway === 'pedestrian' ? 1.6 : 0.9, name: w.t.name || '', tags: w.t });
   for (const w of W.steps) lines.push({ id: w.id, pts: w.pts, kind: 'steps', cap: 1.4, def: 0.85, name: w.t.name || '', tags: w.t });
   const out = [];
   for (const L of lines) {
@@ -94,8 +111,8 @@ export function streetCorridors(site) {
       let tx = b[0] - a[0], tz = b[1] - a[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
       const nx = -tz, nz = tx;
       pts.push([R[i][0], R[i][1]]); tan.push([tx, tz]);
-      wl.push(widthTo(R[i][0], R[i][1], -nx, -nz, obst, L.cap, L.def));
-      wr.push(widthTo(R[i][0], R[i][1], nx, nz, obst, L.cap, L.def));
+      wl.push(widthTo(R[i][0], R[i][1], -nx, -nz, obst, L.cap, L.def, walls));
+      wr.push(widthTo(R[i][0], R[i][1], nx, nz, obst, L.cap, L.def, walls));
     }
     const sm = (A, k) => A.map((_, i) => { let s = 0, c = 0; for (let j = -k; j <= k; j++) { const q = i + j; if (q >= 0 && q < A.length) { s += A[q]; c++; } } return s / c; });
     const WL = sm(wl, 3), WR = sm(wr, 3);
@@ -115,7 +132,25 @@ export function streetCorridors(site) {
   return out;
 }
 
-// raster lookup of the paved surface (joint level). Overlaps keep the lowest surface.
+// village house footprints: the terrain inside them is never seen except through doors and shop windows, where the
+// interpolated DTM would poke into the rooms; they get a floor surface just below their lowest edge ground.
+const NOT_VILLAGE = new Set(["Tour du Roi", "Tour de l'Arcade", 'Tour Basse', 'Tour du Nord', 'Bastion de la Tour Boucle', 'Tour Demi-Lune', 'Porte du Roi',
+  'Mairie du Mont-Saint-Michel', "Tour de l'Avancée", 'Tour Gabriel', 'Logis du Roi', 'Porte du Roy', 'Chapelle Saint-Aubert']);
+export function houseFloors(site) {
+  const out = [];
+  for (const b of site.osm.buildings) {
+    const t = b.t || {}; if (NOT_VILLAGE.has(t.name) || t.man_made === 'tower' || t['building:part'] || t.building === 'roof') continue;
+    const P = clean(b.pts); if (P.length < 3) continue;
+    let cx = 0, cz = 0; for (const p of P) { cx += p[0]; cz += p[1]; } cx /= P.length; cz /= P.length;
+    if (cx < 40 && cz < 40) continue;
+    let g = Infinity; for (let i = 0; i < P.length; i++) { const a = P[i], c = P[(i + 1) % P.length]; for (let k = 0; k <= 4; k++) g = Math.min(g, site.groundAt(a[0] + (c[0] - a[0]) * k / 4, a[1] + (c[1] - a[1]) * k / 4)); }
+    out.push({ P, bb: bbox(P), y: g - 0.25 });
+  }
+  return out;
+}
+
+// raster lookup of the paved surface (joint level). Overlaps keep the lowest surface. House footprints included (floor level).
+
 export function makeStreetSurface(site, cell = 0.25) {
   const C = streetCorridors(site);
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -141,6 +176,15 @@ export function makeStreetSurface(site, cell = 0.25) {
         const y = c.profile[i] + (c.profile[i + 1] - c.profile[i]) * t + SURFACE_LIFT;
         const q = j * W + k; if (Number.isNaN(g[q]) || y < g[q]) g[q] = y;
       }
+    }
+  }
+  for (const h of houseFloors(site)) {
+    const i0 = Math.max(0, Math.floor((h.bb[0] - 0.3 - x0) / cell)), i1 = Math.min(W - 1, Math.ceil((h.bb[2] + 0.3 - x0) / cell));
+    const j0 = Math.max(0, Math.floor((h.bb[1] - 0.3 - z0) / cell)), j1 = Math.min(H - 1, Math.ceil((h.bb[3] + 0.3 - z0) / cell));
+    for (let j = j0; j <= j1; j++) for (let k = i0; k <= i1; k++) {
+      const x = x0 + k * cell, z = z0 + j * cell;
+      if (!pointInPoly(x, z, h.P)) continue;
+      const q = j * W + k; if (Number.isNaN(g[q]) || h.y < g[q]) g[q] = h.y;
     }
   }
   const f = (x, z) => {

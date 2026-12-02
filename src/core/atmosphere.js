@@ -42,7 +42,7 @@ export const ATMO = {
 //   const h = addLight({ pos:[x,y,z], color:[r,g,b] (linear), intensity: cd, range: m (0 = none),
 //                        dir:[dx,dy,dz] (spot axis, optional), angle: deg (spot half angle), penumbra: 0..1 });
 //   h.setIntensity(cd); h.setColor(r,g,b); h.setPos(x,y,z)
-export const MSM_MAX_LIGHTS = 96;
+export const MSM_MAX_LIGHTS = 160;
 export const LIGHTS = {
   uMsmNumLights: { value: 0 },
   uMsmLPos: { value: Array.from({ length: MSM_MAX_LIGHTS }, () => new THREE.Vector4()) },

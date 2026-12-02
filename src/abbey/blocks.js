@@ -15,7 +15,8 @@ export function buildNorthSouth(ctx, B, opt) {
   const S = B.stone, T = B.trim, R = B.roof, G = B.glass, L = B.lit, D = B.dark, PB = B.lead;
   const fine = opt.fine;
   const tint = (b, k = 0.06) => { const t = 1 + (rng.next() - 0.5) * 2 * k; b.setTint(t * (1 + (rng.next() - 0.5) * 0.04), t, t * (1 + (rng.next() - 0.5) * 0.05)); b.uvOff = [rng.range(0, 40), rng.range(0, 40)]; };
-  const glassOr = (p) => (rng.next() < p ? L : G);
+  const litW = () => { const b = 0.5 + rng.next() * 0.9; L.setTint(b, b * (0.88 + 0.16 * rng.next()), b * (0.75 + 0.35 * rng.next())); return L; };
+  const glassOr = (p) => (rng.next() < Math.min(0.92, p * (Number(ctx.params?.ablf ?? 1.7))) ? litW() : G);
   const reg = {};
   const groundFn = (F) => (u, v) => { const [x, z] = F.xz(u, v); return dtm(x, z) - 1.5; };
   // window rows on a straight facade (frame Fe: u along the wall, wall face at v = vF, outward side sd)
@@ -26,7 +27,9 @@ export function buildNorthSouth(ctx, B, opt) {
       for (let i = 0; i < n; i++) {
         if (r.skip && rng.next() < r.skip) continue;
         const u = u0 + ((u1 - u0) * (i + 0.5)) / n + (r.jit ? rng.range(-r.jit, r.jit) : 0);
-        windowOn(glassOr(r.lit ?? 0.3), T, Fe, u, vF, sd, r.w, r.y, r.h, { round: r.round ?? false, pointed: r.pointed ?? 0, frame: r.frame ?? 0.14, mullions: r.mull ?? 0, rise: r.rise });
+        const tS = T.tint.slice(); { const b = 1.22 + rng.range(-0.06, 0.06); T.setTint(b * 1.02, b, b * 0.94); } // pale dressed-stone surrounds
+        windowOn(glassOr(r.lit ?? 0.3), T, Fe, u, vF, sd, r.w, r.y, r.h, { round: r.round ?? false, pointed: r.pointed ?? 0, frame: r.frame ?? 0.28, frameDepth: r.fd ?? 0.3, mullions: r.mull ?? 0, rise: r.rise });
+        T.setTint(...tS);
       }
     }
   };
@@ -83,23 +86,37 @@ export function buildNorthSouth(ctx, B, opt) {
     box(S, F, eU0, eU1, footMin(F, eU0, eU1, 0, eV), eE, 0, eV, { skip: 'top' });
     gableRoof(R, S, F, eU0, eU1, 0, eV, eE + 0.25, eR, { axis: 'u', over: 0.3, overEnd: 0.2, ridge: { B: PB, w: 0.14, h: 0.22 } });
     box(T, F, eU0, eU1, eE - 0.35, eE + 0.05, -0.3, eV + 0.3, { skip: 'bottom' });
+    // string courses marking the three storeys of La Merveille (north face, both blocks) + corbelled cornice
+    for (const y of [66.6, 77.8]) { box(T, F, -34.5, eU1, y, y + 0.32, -0.3, 0, {}); }
+    for (let u = -34.2; u < eU1; u += 0.7) box(T, F, u - 0.12, u + 0.12, eE - 0.95, eE - 0.35, -0.32, 0, { skip: 'top' });
     // gable pinnacle turret at the east end (north corner) + Tour des Corbins at the south-east corner
-    pinnacle(T, F, eU1 + 0.2, 0.4, 0.75, eE, eE + 3.5, eR + 4.0, { gableW: 1.0, crockets: fine ? 5 : 0, CB: T });
+    pinnacle(T, F, eU1 + 0.2, 0.6, 1.05, eE - 6, eE + 4.5, eR + 7.5, { gableW: 1.0, crockets: fine ? 5 : 0, CB: T });
     {
+      // Tour des Corbins: a stout drum tower with a corbelled parapet and a slate cone (reads round in F06)
       const [x, z] = [42.2, -27.0]; const Ft = new Frame(x, z, F.ax, F.az);
-      box(S, Ft, -2.4, 2.4, footMin(Ft, -2.4, 2.4, -2.4, 2.4), 89.0, -2.4, 2.4, { skip: 'top' });
-      hipRoof(R, Ft, -2.4, 2.4, -2.4, 2.4, 89.1, 96.2, 0.3);
-      rows(Ft, -1.6, 1.6, 2.4, 1, 56, 89, [{ y: 60, h: 1.4, w: 0.5, step: 3.2 }, { y: 68, h: 1.4, w: 0.5, step: 3.2 }, { y: 76, h: 1.4, w: 0.5, step: 3.2 }, { y: 84, h: 1.6, w: 0.5, step: 3.2 }]);
+      const rT = 4.5, ft = footMin(Ft, -rT, rT, -rT, rT);
+      ngon(S, x, z, 20, rT, rT, ft, 88.6, {});
+      for (let k = 0; k < 20; k++) { const a = (k / 20) * Math.PI * 2; ngon(T, x + Math.cos(a) * (rT + 0.12), z + Math.sin(a) * (rT + 0.12), 4, 0.13, 0.13, 87.6, 88.6, {}); }
+      ngon(T, x, z, 20, rT + 0.35, rT + 0.35, 88.6, 89.2, {});
+      ngon(R, x, z, 20, rT + 0.5, 0.05, 89.2, 97.6, {});
+      ngon(T, x, z, 6, 0.08, 0.02, 97.4, 99.0, {});
+      for (let k = 0; k < 4; k++) { const a = -0.3 + k * 0.55; const Fw = new Frame(x + Math.cos(a) * rT, z + Math.sin(a) * rT, -Math.sin(a), Math.cos(a));
+        if (k === 1 || k === 2) { const b = 0.3 + rng.next() * 0.3; L.setTint(b, b * 0.9, b * 0.85); windowOn(L, T, Fw, 0, 0, -1, 0.95, 75.5, 9.0, { pointed: 1, frame: 0.22, frameDepth: 0.35, mullions: 2 }); }
+        else for (const [y, h, p] of [[68.5, 1.8, 0.4], [76, 2.0, 0.5], [83, 2.2, 0.6]]) if (y > ft + 1.5) windowOn(glassOr(p), T, Fw, 0, 0, -1, 0.55, y, h, { frame: 0.14, frameDepth: 0.2 });
+        if (61 > ft + 1.5) windowOn(glassOr(0.3), T, Fw, 0, 0, -1, 0.55, 61, 1.6, { frame: 0.14, frameDepth: 0.2 }); }
       reg.tourCorbins = [x, 92, z];
     }
     // --- north wall buttresses (from the OSM footprint teeth in the west, regular spacing in the east)
     const btr = [[-31.4, 1.3], [-25.5, 5.3], [-19.3, 1.2], [-15.6, 1.7], [-11.6, 1.5], [-6.5, 2.2]];
     for (let u = 3.1; u < eU1 - 1; u += 4.55) btr.push([u, 1.6]);
     btr.push([eU1 - 0.6, 2.0]);
+    const tintSave = S.tint.slice();
     for (const [u, w] of btr) {
+      { const b = 1.16 + rng.range(-0.05, 0.05); S.setTint(b * 1.02, b, b * 0.95); } // buttress faces: paler, fresher stone (read as light piers)
       const top = u < -0.3 ? wTop - 0.5 : eE - 0.4;
       const foot = footMin(F, u - w / 2, u + w / 2, -2.6, 0, 1.5);
       const h = top - foot; const y1 = foot + h * 0.42, y2 = foot + h * 0.76;
+      opt.btr?.(F, u, 0, -1, w / 2, 2.2, foot, top);
       const steps = [[foot, y1, 2.5, 0], [y1, y2, 1.95, 0.08], [y2, top, 1.4, 0.16]];
       for (const [ya, yb, d, inset] of steps) {
         box(S, F, u - w / 2 + inset, u + w / 2 - inset, ya, yb, -d, 0, {});
@@ -109,6 +126,7 @@ export function buildNorthSouth(ctx, B, opt) {
         S.triO(F.p(u + w / 2 - inset, yb, -d), F.p(u + w / 2 - inset, yb + 0.75, -Math.max(dn, 0)), F.p(u + w / 2 - inset, yb, -Math.max(dn, 0)), F.dir(1, 0, 0));
       }
     }
+    S.setTint(...tintSave);
     // --- windows on the north face: Refectoire (tall narrow lancets), Salle des Hotes, Aumonerie; Chevaliers, Cellier
     const bayEdges = btr.map((b) => b[0]).sort((a, b) => a - b);
     for (let i = 0; i < bayEdges.length - 1; i++) {
@@ -116,11 +134,11 @@ export function buildNorthSouth(ctx, B, opt) {
       const c = (a + b) / 2;
       const footHere = footMin(F, a, b, -1, 0.5, 0);
       if (c > 0) {
-        for (const k of [-1, 0, 1]) windowOn(glassOr(0.25), T, F, c + k * (b - a) / 3.2, 0, -1, 0.5, 80.4, 4.6, { pointed: 1, frame: 0.12 });
-        for (const k of [-1, 1]) windowOn(glassOr(0.3), T, F, c + k * (b - a) / 4.2, 0, -1, 0.9, 71.0, 5.0, { pointed: 1, frame: 0.16 });
+        for (const k of [-1, 1]) windowOn(glassOr(0.3), T, F, c + k * (b - a) / 4.4, 0, -1, Math.min(0.85, (b - a) * 0.25), 80.8, 3.2, { pointed: 0.6, frame: 0.18, frameDepth: 0.3 });
+        windowOn(glassOr(0.36), T, F, c, 0, -1, Math.min(1.8, (b - a) * 0.64), 71.6, 4.6, { round: true, rise: 0.8, frame: 0.24, frameDepth: 0.35, mullions: 2 });
         if (footHere < 60) windowOn(glassOr(0.1), T, F, c, 0, -1, 0.9, 62.0, 2.6, { frame: 0.14 });
       } else {
-        windowOn(glassOr(0.3), T, F, c, 0, -1, 1.4, 69.5, 6.0, { pointed: 1, frame: 0.16, mullions: 2 });
+        windowOn(glassOr(0.4), T, F, c, 0, -1, Math.min(1.8, (b - a) * 0.55), 69.5, 6.4, { pointed: 1, frame: 0.16, mullions: 2 });
         if (footHere < 57) windowOn(G, T, F, c, 0, -1, 0.5, 59.0, 2.0, { frame: 0.12 });
         // cloister north wall: small square openings
         windowOn(D, T, F, c, 0, -1, 0.7, 80.6, 1.6, { frame: 0.12 });
@@ -132,7 +150,8 @@ export function buildNorthSouth(ctx, B, opt) {
       const Fe = F.sub(eU1, eV, 90); // east gable wall: u along -v, outward +u of MV
       void Fe;
       const Fg = new Frame(...F.xz(eU1, 0), F.dir(0, 0, 1)[0], F.dir(0, 0, 1)[2]); // u along MV +v, outward = MV +u = Fg -v
-      windowOn(glassOr(0.3), T, Fg, eV / 2, 0, -1, 1.8, 81.0, 5.5, { pointed: 1, frame: 0.2, mullions: 2 });
+      { L.setTint(0.4, 0.36, 0.32); windowOn(L, T, Fg, eV / 2, 0, -1, 2.6, 77.5, 9.2, { pointed: 1, frame: 0.32, frameDepth: 0.4, mullions: 3 }); }
+      for (const k of [-3.6, 3.6]) { const b = 0.3 + rng.next() * 0.25; L.setTint(b, b * 0.9, b * 0.85); windowOn(L, T, Fg, eV / 2 + k, 0, -1, 1.1, 74.0, 9.6, { pointed: 1, frame: 0.24, frameDepth: 0.35, mullions: 2 }); }
       windowOn(glassOr(0.3), T, Fg, eV / 2, 0, -1, 1.4, 71.5, 4.6, { pointed: 1, frame: 0.16 });
       rows(Fg, 1.5, eV - 1.5, 0, -1, footMin(F, eU1 - 1, eU1 + 1, 0, eV, 0), eE, [{ y: 62, h: 2.4, w: 0.9, step: 4.5, lit: 0.2 }]);
       // west face of the west block
@@ -206,20 +225,29 @@ export function buildNorthSouth(ctx, B, opt) {
       const vF = inward > 0 ? v0 : v1, sd = inward > 0 ? -1 : 1;
       const ff = footMin(F, 0, len, vF - 1, vF + 1, 0);
       rows(F, 1.2, len - 1.2, vF, sd, ff, bl.eave, [
-        { y: 80.2, h: 1.9, w: 1.0, step: 3.1, jit: 0.3, skip: 0.15, lit: 0.45, round: false },
-        { y: 76.4, h: 1.9, w: 1.0, step: 3.4, jit: 0.4, skip: 0.2, lit: 0.4 },
-        { y: 72.3, h: 2.2, w: 1.1, step: 3.6, jit: 0.4, skip: 0.25, lit: 0.35, pointed: 1, rise: 0.5 },
-        { y: 67.6, h: 1.6, w: 0.8, step: 3.9, jit: 0.5, skip: 0.35, lit: 0.2 },
-        { y: 63.0, h: 1.2, w: 0.6, step: 4.2, jit: 0.5, skip: 0.45, lit: 0.1 },
+        { y: 80.0, h: 2.6, w: 1.3, step: 2.6, jit: 0.15, skip: 0.08, lit: 0.5, round: true, rise: 0.65 },
+        { y: 75.6, h: 2.8, w: 1.3, step: 2.6, jit: 0.15, skip: 0.1, lit: 0.5, round: true, rise: 0.65 },
+        { y: 71.4, h: 2.7, w: 1.25, step: 2.8, jit: 0.2, skip: 0.15, lit: 0.45, round: true, rise: 0.62 },
+        { y: 67.2, h: 2.2, w: 1.0, step: 3.0, jit: 0.3, skip: 0.25, lit: 0.35, round: true, rise: 0.5 },
+        { y: 63.0, h: 1.9, w: 0.9, step: 3.0, jit: 0.4, skip: 0.3, lit: 0.3, round: true, rise: 0.45 },
+        { y: 58.6, h: 1.6, w: 0.8, step: 3.4, jit: 0.4, skip: 0.35, lit: 0.25 },
+        { y: 54.4, h: 1.4, w: 0.7, step: 3.8, jit: 0.5, skip: 0.45, lit: 0.2 },
       ]);
       // projecting buttress-towers along the facade
-      const nb = Math.max(1, Math.round(len / 7.5));
+      const nb = Math.max(1, Math.round(len / 5.2));
       for (let i = 0; i <= nb; i++) {
-        if (rng.next() < 0.35) continue;
-        const u = (len * i) / nb; const w = rng.range(1.0, 1.6);
+        const u = Math.min(len - 0.7, Math.max(0.7, (len * i) / nb)); const w = rng.range(1.2, 1.6);
         const bt = footMin(F, u - w, u + w, vF - 2, vF + 1, 1.5);
-        box(S, F, u - w / 2, u + w / 2, bt, bl.eave - rng.range(2, 8), sd < 0 ? vF - 1.1 : vF, sd < 0 ? vF : vF + 1.1, {});
+        const top = bl.eave - rng.range(0.6, 2.5); const ym = bt + (top - bt) * rng.range(0.45, 0.6);
+        const o1 = 1.7, o2 = 1.1; opt.btr?.(F, u, vF, sd, w / 2, 1.5, bt, top); const tS = S.tint.slice(); { const b = 1.32 + rng.range(-0.05, 0.05); S.setTint(b * 1.02, b, b * 0.93); }
+        box(S, F, u - w / 2, u + w / 2, bt, ym, sd < 0 ? vF - o1 : vF, sd < 0 ? vF : vF + o1, {});
+        box(S, F, u - w / 2 + 0.1, u + w / 2 - 0.1, ym, top, sd < 0 ? vF - o2 : vF, sd < 0 ? vF : vF + o2, {});
+        S.quad(F.p(u - w / 2, ym, vF + sd * o1), F.p(u + w / 2, ym, vF + sd * o1), F.p(u + w / 2, ym + 0.7, vF + sd * o2), F.p(u - w / 2, ym + 0.7, vF + sd * o2), F.dir(0, 1, sd));
+        S.quad(F.p(u - w / 2 + 0.1, top, vF + sd * o2), F.p(u + w / 2 - 0.1, top, vF + sd * o2), F.p(u + w / 2 - 0.1, top + 0.9, vF), F.p(u - w / 2 + 0.1, top + 0.9, vF), F.dir(0, 1, sd));
+        S.setTint(...tS);
       }
+      // string courses across the facade
+      for (const y of [70.0, 78.6]) if (y > ff + 2 && y < bl.eave - 2) box(T, F, 0, len, y, y + 0.28, sd < 0 ? vF - 0.22 : vF, sd < 0 ? vF : vF + 0.22, {});
       // dormers (lucarnes) on the facade slope
       {
         const inS = -sd; // direction into the building along v
@@ -282,7 +310,15 @@ export function buildNorthSouth(ctx, B, opt) {
       crenel(simple.slice().reverse(), 80.0, 0.0, 0.8, 0.6);
       // big pointed windows of the Salle des Gardes / Belle-Chaise east face
       const Fe = new Frame(52.0, -8.7, 50.5 - 52.0, 3.4 + 8.7);
-      for (const u of [3.0, 6.5, 10.0]) windowOn(glassOr(0.3), T, Fe, u, 0, 1, 1.4, 72.5, 4.6, { pointed: 1, frame: 0.16, mullions: 2 });
+      // east face (outward = -v of Fe): Salle des Gardes / Belle-Chaise: tall pointed windows over two rows of arched ones,
+      // buttresses between bays, string courses
+      for (const u of [2.2, 6.0, 9.8]) windowOn(glassOr(0.7), T, Fe, u, 0, -1, 1.5, 72.6, 5.0, { pointed: 1, frame: 0.2, frameDepth: 0.25, mullions: 2 });
+      rows(Fe, 0.8, 11.4, 0, -1, 56, 80, [{ y: 67.8, h: 2.4, w: 0.95, step: 1.9, lit: 0.6, round: true, rise: 0.47 }, { y: 63.4, h: 2.2, w: 0.9, step: 1.9, lit: 0.5, round: true, rise: 0.45 }, { y: 59.6, h: 1.6, w: 0.7, step: 2.5, lit: 0.3 }]);
+      for (const u of [0.2, 4.1, 7.9, 11.9]) { const ft = footMin(Fe, u - 0.5, u + 0.5, -2, 0, 1.5); opt.btr?.(Fe, u, 0, -1, 0.5, 1.3, ft, 77.8); box(S, Fe, u - 0.5, u + 0.5, ft, 77.8, -1.3, 0, {}); S.quad(Fe.p(u - 0.5, 77.8, -1.3), Fe.p(u + 0.5, 77.8, -1.3), Fe.p(u + 0.5, 79.2, 0), Fe.p(u - 0.5, 79.2, 0), Fe.dir(0, 1, -1)); }
+      for (const y of [66.8, 71.6, 78.6]) box(T, Fe, -0.2, 12.4, y, y + 0.28, -0.25, 0, {});
+      // south face of Belle-Chaise (toward the Logis court) and the Salle des Gardes front
+      const Fs2 = new Frame(30.3, 1.5, 43.4 - 30.3, 2.0 - 1.5);
+      rows(Fs2, 1, 12.5, 0, 1, 60, 80, [{ y: 74.0, h: 3.2, w: 1.1, step: 2.6, lit: 0.55, pointed: 1 }, { y: 69.0, h: 2.2, w: 0.9, step: 2.6, lit: 0.45, round: true, rise: 0.45 }, { y: 65.0, h: 1.6, w: 0.7, step: 3.2, lit: 0.3 }]);
       // flamboyant gable crowning Belle-Chaise toward the Chatelet (seen from the east)
       reg.belleChaise = [44, 76, -3];
     }
@@ -326,18 +362,26 @@ export function buildNorthSouth(ctx, B, opt) {
     // east Logis (between Belle-Chaise and the main Logis)
     const le = osm(322437048);
     if (le) {
+      { const Fx = new Frame(43.4, 2.0, 33.3 - 43.4, 18.5 - 2.0); // v = (-az, ax) points east-north-east = outward? test below
+        const out = Fx.dir(0, 0, 1)[0] > 0 ? 1 : -1;
+        const L2 = Math.hypot(10.1, 16.5);
+        rows(Fx, 0.8, L2 - 0.8, 0, out, 58, 83, [{ y: 79.0, h: 2.4, w: 1.1, step: 3.2, lit: 0.3, round: true, rise: 0.5, skip: 0.2 }, { y: 74.8, h: 2.4, w: 1.1, step: 3.2, lit: 0.25, round: true, rise: 0.5, skip: 0.25 }, { y: 70.4, h: 2.0, w: 0.9, step: 3.6, lit: 0.2, round: true, rise: 0.4, skip: 0.3 }, { y: 66.2, h: 1.6, w: 0.75, step: 4.0, lit: 0.12, skip: 0.4 }]);
+        for (const y of [73.9, 78.2]) box(T, Fx, 0, L2, y, y + 0.26, out > 0 ? 0 : -0.24, out > 0 ? 0.24 : 0, {}); }
       const F = new Frame(29.3, 12.6, 35.7 - 29.3, 2.1 - 12.6); // along the west side, toward the north-east
       const len = Math.hypot(35.7 - 29.3, 2.1 - 12.6);
       tint(S, 0.06);
       box(S, F, 0, len, footMin(F, 0, len, -9.5, 0), 83.0, -9.5, 0, { skip: 'top' });
       hipRoof(R, F, 0, len, -9.5, 0, 83.2, 87.0, 0.3);
-      rows(F, 1, len - 1, -9.5, -1, footMin(F, 0, len, -10.5, -9, 0), 83, [{ y: 79.2, h: 1.8, w: 0.9, step: 3.2, lit: 0.4 }, { y: 75.2, h: 1.8, w: 0.9, step: 3.2, lit: 0.35 }, { y: 70.6, h: 1.6, w: 0.8, step: 3.6, lit: 0.2 }, { y: 66, h: 1.4, w: 0.7, step: 4 }]);
+      rows(F, 1, len - 1, -9.5, -1, footMin(F, 0, len, -10.5, -9, 0), 83, [{ y: 79.0, h: 2.3, w: 1.0, step: 2.4, lit: 0.55, round: true, rise: 0.48 }, { y: 75.0, h: 2.3, w: 1.0, step: 2.4, lit: 0.5, round: true, rise: 0.48 }, { y: 70.6, h: 1.9, w: 0.9, step: 2.8, lit: 0.35 }, { y: 66, h: 1.5, w: 0.7, step: 3.2, lit: 0.2 }]);
     }
   }
 
   // ================================================================ outer retaining walls / foundations of the abbey (OSM 'Abbaye' lines)
   {
     const lines = site.osm.walls.filter((w) => w.t && w.t.name === 'Abbaye du Mont Saint-Michel');
+    const bldPolys = [322437000, 322437046, 322437071, 322437048, 322437049].map((id) => (site.osm.buildings.find((b) => b.id === id) || {}).pts).filter(Boolean);
+    const pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
+    const nearBld = (x, z) => { for (const P of bldPolys) for (const [dx, dz] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) if (pip(x + dx, z + dz, P)) return true; return false; };
     tint(S, 0.08);
     const dsmAt = (x, z) => site.surfaceAt(x, z);
     for (const w of lines) {
@@ -356,14 +400,16 @@ export function buildNorthSouth(ctx, B, opt) {
           hs.sort((p, q) => p - q);
           if (hs[2] > 81.5) continue; // building facade: modelled separately
           { const [x, z] = Fe.xz(sm, 0); const m = MV.toLocal(x, z); if (m[0] > -37 && m[0] < 40 && m[1] > -4.5 && m[1] < 25) continue; }
+          { const [x, z] = Fe.xz(sm, 0); if (nearBld(x, z)) continue; } // facades of the east/south buildings are modelled with their windows
           samp.push({ Fe, s0, s1, lo, top: Math.min(hs[2], 81.0) });
         }
       }
       // smooth the tops along the line (running max over +-2 samples, then quantise) so the crest reads as masonry courses
-      const tops = samp.map((s, i) => { let m = -1e9; for (let j = Math.max(0, i - 2); j <= Math.min(samp.length - 1, i + 2); j++) m = Math.max(m, samp[j].top); return Math.round(m * 2) / 2; });
+      // median over +-4 samples (~10 m) then 1 m courses: long level crests instead of jagged stumps
+      const tops = samp.map((s, i) => { const w = []; for (let j = Math.max(0, i - 4); j <= Math.min(samp.length - 1, i + 4); j++) w.push(samp[j].top); w.sort((p, q) => p - q); return Math.round(w[w.length >> 1]); });
       samp.forEach((s, i) => {
         const top = tops[i];
-        if (top - s.lo < 2.5) return;
+        if (top - s.lo < 4) return;
         const y0s = [s.s0, s.s1].map((u) => { let l2 = 1e9; for (const o of [-1.5, 0, 1.5]) { const [x, z] = s.Fe.xz(u, o); l2 = Math.min(l2, dtm(x, z)); } return l2 - 1.5; });
         boxGround(S, s.Fe, s.s0 - 0.05, s.s1 + 0.05, [y0s[0], y0s[1], y0s[1], y0s[0]], top, -1.0, 1.0, {});
         box(T, s.Fe, s.s0 - 0.05, s.s1 + 0.05, top, top + 0.3, -1.1, 1.1, {});

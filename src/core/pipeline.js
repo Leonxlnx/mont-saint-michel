@@ -32,6 +32,11 @@ export const LOOK = {
   uGrainSize: { value: 1.2 },
   uCA: { value: 0.0006 },               // chromatic aberration (fraction of width at the corners)
   uSeed: { value: 0.0 },
+  // per-shot matched tone curves (display space, 33 samples each, identity by default), strength 0..1
+  uCurveR: { value: Array.from({ length: 33 }, (_, i) => i / 32) },
+  uCurveG: { value: Array.from({ length: 33 }, (_, i) => i / 32) },
+  uCurveB: { value: Array.from({ length: 33 }, (_, i) => i / 32) },
+  uCurveMix: { value: 0.0 },
 };
 
 function fsMat(fs, uniforms, extra = {}) {
@@ -128,6 +133,9 @@ precision highp float;
 in vec2 vUv; out vec4 outColor;
 uniform sampler2D tHDR, tBloom, tHalo; uniform vec2 uRes;
 uniform float uExposure, uBloom, uHalation, uContrast, uPivot, uSaturation, uVibrance, uBlackLevel, uVignette, uGrain, uGrainSize, uCA, uSeed;
+uniform float uCurveR[33], uCurveG[33], uCurveB[33], uCurveMix;
+float curve(float x, int ch) { x = clamp(x, 0.0, 1.0) * 32.0; int i = int(min(floor(x), 31.0)); float f = x - float(i);
+  if (ch == 0) return mix(uCurveR[i], uCurveR[i + 1], f); if (ch == 1) return mix(uCurveG[i], uCurveG[i + 1], f); return mix(uCurveB[i], uCurveB[i + 1], f); }
 uniform vec3 uWB, uBloomTint, uHalationTint, uLift, uGamma, uGain, uShadowTint, uHighlightTint;
 // AgX (Troy Sobotka), fitted polynomial version (Benjamin Wrensch, MIT)
 vec3 agxContrast(vec3 x) { vec3 x2 = x * x, x4 = x2 * x2; return 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232; }
@@ -169,6 +177,8 @@ void main() {
   c = mix(vec3(L), c, uSaturation + uVibrance * (1.0 - sat));
   // black level (film fade)
   c = uBlackLevel + c * (1.0 - uBlackLevel);
+  // matched per-shot curves (fitted to the target frame by tools/fitcurves.py)
+  if (uCurveMix > 0.0) c = mix(c, vec3(curve(c.r, 0), curve(c.g, 1), curve(c.b, 2)), uCurveMix);
   // vignette (smooth, aspect-correct)
   vec2 v = cuv * vec2(uRes.x / uRes.y, 1.0);
   c *= mix(1.0, smoothstep(1.25, 0.25, length(v)), uVignette);
@@ -286,8 +296,20 @@ export class Pipeline {
       this.mUp.uniforms.uTexel.value.set(1 / m.down.width, 1 / m.down.height); this.mUp.uniforms.uRadius.value = 1.0;
       this.pass(this.mUp, m.up); prev = m.up;
     }
+    // auto exposure (once per page, so film shots stay stable): log-average luminance of a small mip -> key
+    if (this.autoKey > 0 && this.autoExpo === undefined) {
+      const m = this.mips[4].down; const buf = new Float32Array(m.width * m.height * 4);
+      const tmp = new THREE.WebGLRenderTarget(m.width, m.height, { type: THREE.FloatType, depthBuffer: false });
+      this.mCopy.uniforms.tSrc.value = m.texture; this.mCopy.uniforms.uScale.value = 1; this.pass(this.mCopy, tmp);
+      this.renderer.readRenderTargetPixels(tmp, 0, 0, m.width, m.height, buf); tmp.dispose();
+      let acc = 0, n = 0;
+      for (let i = 0; i < buf.length; i += 4) { const L = 0.2126 * buf[i] + 0.7152 * buf[i + 1] + 0.0722 * buf[i + 2]; if (L > 0) { acc += Math.log(L + 1e-5); n++; } }
+      const avg = Math.exp(acc / Math.max(n, 1));
+      this.autoExpo = THREE.MathUtils.clamp(this.autoKey / Math.max(avg, 1e-5), 0.25, 8);
+    }
     const f = this.mFinal.uniforms;
-    f.tHDR.value = this.rtAvg.texture; f.tBloom.value = this.mips[0].up.texture; f.tHalo.value = this.mips[2].up.texture;
+    f.tHDR.value = this.rtAvg.texture;
+    if (this.autoExpo !== undefined) { this._manualExpo ??= LOOK.uExposure.value; LOOK.uExposure.value = this._manualExpo * this.autoExpo; } f.tBloom.value = this.mips[0].up.texture; f.tHalo.value = this.mips[2].up.texture;
     LOOK.uSeed.value = seed;
     this.renderer.setRenderTarget(null);
     this.pass(this.mFinal, null);

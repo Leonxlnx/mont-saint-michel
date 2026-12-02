@@ -5,12 +5,20 @@
 import * as THREE from 'three';
 import { GB, centroid, pointInPoly, polyLen } from '../ramparts/geo.js';
 import { stoneMaterial, K } from '../ramparts/stone.js';
-import { analyseCityWall, buildCityWall, buildMinorWall, buildHandrail } from '../ramparts/walls.js';
+import { farRamp } from '../mount/farlook.js'; // wide-shot (>260 m) masonry look, src/mount
+import { analyseCityWall, buildCityWall, buildMinorWall, buildHandrail, quadN } from '../ramparts/walls.js';
 import { buildTower, cleanRing, circle, offsetRing, ringHeights, cone, cylinder } from '../ramparts/towers.js';
-import { buildGate } from '../ramparts/gate.js';
-import { blockStats } from '../ramparts/blocks.js';
+import { buildGate, passageFloorAt } from '../ramparts/gate.js';
+import { wallGate } from '../ramparts/gates2.js';
+import { blockStats, setStoneDistance, blockFace } from '../ramparts/blocks.js';
+import { addLight } from '../core/atmosphere.js';
+import { buildStair } from '../ramparts/stairs.js';
+import { buildManor } from '../ramparts/manor.js';
+import { buildWallLamps } from '../ramparts/lamps.js';
 
 const ABBEY_BOX = { x0: -75, x1: 55, z0: -55, z1: 40 };
+// OSM walls that are really building / stair outlines or duplicate the rampart parapets next to the Porte du Roi
+const SKIP_WALLS = new Set([948956204, 949656496, 949656498, 948965560, 948965561, 948956205, 948846338, 948956203]);
 
 function byId(site, layer, id) { return (site.osm[layer] || []).find((f) => f.id === id); }
 
@@ -19,9 +27,11 @@ export async function build(ctx) {
   const site = ctx.site;
   const rng = ctx.rng('ramparts');
   const mat = stoneMaterial(ctx);
+  if (!mat.userData.mtFar) { farRamp(mat); mat.userData.mtFar = true; }
   const gb = new GB();
   const NEAR_R = Number(ctx.params?.stoneR ?? 24);
   const near = (p, m = 0) => ctx.distToFocus(p[0], p[1], p[2]) < NEAR_R + m;
+  setStoneDistance((p) => ctx.distToFocus(p[0], p[1], p[2]));
   const owned = new Set();
   const log = (...a) => console.log('[ramparts]', ...a);
 
@@ -40,7 +50,8 @@ export async function build(ctx) {
   const libW = byId(site, 'walls', 211285961);
   const libArc = libW.pts.filter((p) => p[0] > 105.6 && p[0] < 119.5 && p[1] > 87.9 && p[1] < 102.6);
   const T = [
-    { name: 'Tour du Roi', ring: ring('areas', 949291463), mach: true },
+    { name: 'Tour du Roi', ring: ring('areas', 949291463), mach: false, noMerlons: true, kind: 19, blockOpts: { kind: 18, hMin: 0.2, hMax: 0.44, wMin: 0.26, wMax: 0.66, proud: 0.025 }, yTopOverride: 20.6, torus: { y: 18.75 }, spout: { dir: [0.75, 0.66], y: 18.9 },
+      windows: [{ dir: [-0.82, -0.57], y: 12.9, w: 0.55, h: 0.75 }, { dir: [-0.9, -0.43], y: 16.1, w: 0.55, h: 0.7 }] },
     { name: "Tour de l'Arcade", ring: ring('buildings', 949291464), mach: true, noMerlons: true, roof: { h: 4.6, overhang: 0.2 }, topQ: 0.3 },
     { name: 'Tour de la Liberte', ring: cleanRing(libArc), mach: true },
     { name: 'Tour Basse', ring: ring('buildings', 949291461), mach: false, topQ: 0.5, merlonW: 1.1, crenelW: 0.9 },
@@ -66,13 +77,20 @@ export async function build(ctx) {
   const mairie = byId(site, 'buildings', 41667871);
   const gateRing = mairie ? cleanRing(mairie.pts) : null;
   if (mairie) { owned.add(41667871); for (const id of [948846334, 1539813858, 1539813859, 1539813862, 1539813863]) owned.add(id); }
-  const clipRings = [...towerRings, ...(gateRing ? [offsetRing(gateRing, 0.3)] : [])];
+  const WG = [
+    { name: "Porte de l'Avancee", c: [1.15, 119.4], dir: [0.24, -0.97], depth: 2.4, width: 5.6, gOut: 6.8, gIn: 7.0, top: 11.6, hs: 1.5, ys0: 2.4, merlons: true },
+    { name: 'Porte du Boulevard', c: [18.4, 111.6], dir: [0.96, 0.28], depth: 3.6, width: 5.4, gOut: 7.8, gIn: 9.0, top: 14.2, hs: 1.45, ys0: 2.6, merlons: true },
+  ];
+  const wgRings = WG.map((d) => { const l = Math.hypot(...d.dir); const P = [d.dir[0] / l, d.dir[1] / l], A = [P[1], -P[0]]; const hw = d.width / 2 + 0.2, h2 = d.depth / 2 + 0.2;
+    return [[-hw, -h2], [hw, -h2], [hw, h2], [-hw, h2]].map(([u, v]) => [d.c[0] + A[0] * u + P[0] * v, d.c[1] + A[1] * u + P[1] * v]); });
+  const clipRings = [...towerRings, ...(gateRing ? [offsetRing(gateRing, 0.3)] : []), ...wgRings.map((r) => cleanRing(r))];
   const clipped = (x, z) => clipRings.some((r) => pointInPoly(x, z, r));
 
   // ------------------------------------------------------------------ city walls
   const walkCells = new Map(); // 1 m cells -> walk height (for parapets / handrails on the walls, and other modules)
   const cell = (x, z) => `${Math.floor(x)},${Math.floor(z)}`;
   let nCity = 0, lenCity = 0;
+  const lampWalls = [];
   for (const w of cityWalls) {
     const W = analyseCityWall(site, w.pts);
     if (!W) continue;
@@ -93,23 +111,115 @@ export async function build(ctx) {
       const [dx, dz] = ctx.params.rdbg.split(',').map(Number);
       W.st.forEach((p, i) => { if (Math.hypot(p[0] - dx, p[1] - dz) < 8) log('dbg', w.id, p.map((v) => v.toFixed(1)).join(','), 'n', W.N[i].map((v) => v.toFixed(2)).join(','), 'fo', res.fo[i].toFixed(2), 'top', res.yTop[i].toFixed(2), 'walk', res.yWalk[i].toFixed(2), 'foot', W.foot[i].toFixed(2), 'in', W.inner[i].toFixed(2), 'keep', W.keep[i], 'mach', mach); });
     }
+    lampWalls.push(W.st.map((p, i) => ({ x: p[0] + W.N[i][0] * res.fo[i], z: p[1] + W.N[i][1] * res.fo[i], nx: W.N[i][0], nz: W.N[i][1], foot: W.foot[i], top: res.yTop[i], keep: W.keep[i] })).filter((q) => q.keep));
     owned.add(w.id); nCity++; lenCity += W.len;
   }
   const walkAt = (x, z) => walkCells.get(cell(x, z)) ?? null;
   ctx.registry.ramparts = { walkAt, owned };
   log('city walls', nCity, 'length', lenCity.toFixed(0));
+  { const wl = buildWallLamps(ctx, lampWalls); if (wl) ctx.scene.add(wl); }
 
   // ------------------------------------------------------------------ towers geometry
   for (const t of T) {
     if (!t.ring || t.yTop == null) continue;
     const r = rng.fork(t.name);
     buildTower(gb, ctx, { ring: t.ring, yTop: t.yTop, yFoot: t.yFoot, mach: t.mach, noMerlons: t.noMerlons, roof: t.roof, seed: t.seed, openNear: null,
-      openFn: null, merlonW: t.merlonW, crenelW: t.crenelW, step: t.step, cityLines, near }, r);
+      openFn: null, merlonW: t.merlonW, crenelW: t.crenelW, step: t.step, cityLines, near, torus: t.torus, windows: t.windows, spout: t.spout, kind: t.kind, blockOpts: t.blockOpts }, r);
     if (t.gabriel) gabrielTop(gb, ctx, t, r);
   }
 
   // ------------------------------------------------------------------ gate
-  if (gateRing) buildGate(gb, ctx, { ring: gateRing, rng: rng.fork('gate'), glass: null, near });
+  if (gateRing) buildGate(gb, ctx, { ring: gateRing, rng: rng.fork('gate'), glass: null, near, addLight: (def, cd) => {
+    const h = addLight(def); const set = (tod) => h.setIntensity(cd * THREE.MathUtils.smoothstep(tod.night ?? 0, 0.2, 0.6)); set(ctx.tod); ctx.onTod(set); } });
+  for (const d of WG) wallGate(gb, ctx, d, rng.fork(d.name), near);
+  // F04 only: lit manor at the end of the sight line through the Porte du Roi exit (src/ramparts/manor.js)
+  if (ctx.params?.shot === 'F04' && ctx.params?.manor !== '0') buildManor(gb, ctx, { C: [75.6, 106.4], N: [-0.987, 0.162], side: [53.0, 14.2, 113.0], addLight: (def, cd) => {
+    const h = addLight(def); const set = (tod) => h.setIntensity(cd * THREE.MathUtils.smoothstep(tod.night ?? 0, 0.2, 0.6)); set(ctx.tod); ctx.onTod(set); } });
+  // stone skin over the Hotel Poulard flank facing the drawbridge (F04 left side): rubble face a few cm proud of the
+  // village wall, with a small lit leaded window high up (agreed with the lead; the village house stays as is behind)
+  if (near([37, 12, 113.5], 6)) {
+    const A = [31.6, 112.4], B = [40.6, 114.2]; const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    const ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L, nx = -uz, nz = ux;   // n points south (toward the camera)
+    const off = 0.12;
+    const P = (s2, y) => [A[0] + ux * s2 + nx * off, y, A[1] + uz * s2 + nz * off];
+    const gAt = (s2) => site.groundAt(A[0] + ux * s2 + nx * 0.8, A[1] + uz * s2 + nz * 0.8) - 0.3;
+    let top = 1e9; for (let s2 = 0.5; s2 < L; s2 += 1) top = Math.min(top, site.surfaceAt(A[0] + ux * s2 - nx * 1.5, A[1] + uz * s2 - nz * 1.5) - 0.4);
+    top = Math.max(top, 15);
+    const N = [nx, 0, nz]; const ms = [K.MORTAR, 5, top, 8.6];
+    // window opening (leaded, warm lit), high near the gate end
+    const wS = 7.12, wY = 11.8, ww = 0.98, wh = 1.6, wD = 0.1;   // leaded window cut by the top-left frame edge (target)
+    const brk = [...Array.from({ length: 13 }, (_, i) => i * L / 12), wS - ww / 2 - 0.06, wS + ww / 2 + 0.06].sort((p, q) => p - q);
+    for (let i = 0; i < brk.length - 1; i++) { const s0 = brk[i], s1 = brk[i + 1]; if (s1 - s0 < 1e-3) continue;
+      // mortar bed 1 cm behind the stone bed, in small quads (large triangles + log depth let it poke through the stones)
+      const Pm = (s2, y) => { const t = P(s2, y); return [t[0] - nx * 0.012, y, t[2] - nz * 0.012]; };
+      const q = (ya0, ya1, yb0, yb1) => { const nb = Math.max(1, Math.ceil(Math.max(ya1 - ya0, yb1 - yb0) / 0.5)); const ss = [s0, s1].map((v) => v);
+        for (let ss0 = 0; ss0 < 1; ss0 += 0.5) { const sa = s0 + (s1 - s0) * ss0, sb = s0 + (s1 - s0) * (ss0 + 0.5); void ss;
+          const yl = (f, t) => (f === 0 ? ya0 + (yb0 - ya0) * t : ya1 + (yb1 - ya1) * t);
+          for (let k = 0; k < nb; k++) { const ta = ss0, tb = ss0 + 0.5;
+            const y00 = yl(0, ta) + (yl(1, ta) - yl(0, ta)) * k / nb, y01 = yl(0, ta) + (yl(1, ta) - yl(0, ta)) * (k + 1) / nb;
+            const y10 = yl(0, tb) + (yl(1, tb) - yl(0, tb)) * k / nb, y11 = yl(0, tb) + (yl(1, tb) - yl(0, tb)) * (k + 1) / nb;
+            quadN(gb, Pm(sa, y00), Pm(sb, y10), Pm(sb, y11), Pm(sa, y01), N, ms, [sa, y00], [sb, y10], [sb, y11], [sa, y01]); } } };
+      if (s0 >= wS - ww / 2 - 0.07 && s1 <= wS + ww / 2 + 0.07) { q(gAt(s0), wY - wh / 2 - 0.06, gAt(s1), wY - wh / 2 - 0.06); q(wY + wh / 2 + 0.06, top, wY + wh / 2 + 0.06, top); }
+      else q(gAt(s0), top, gAt(s1), top); }
+    const free = (p) => { const s2 = (p[0] - A[0]) * ux + (p[2] - A[1]) * uz;
+      void s2;
+      return true; };
+    { const bo2 = { kind: 21, hMin: 0.26, hMax: 0.6, wMin: 0.3, wMax: 1.1, proud: 0.0, yTop: top, yBase: 8.6, split: 0.3, tight: true }; const rp = rng.fork('poulard');
+      const mp = (s2, y) => ({ p: P(s2, y), n: N }); const nr = (p) => free(p) && near(p, 3); const wa = wS - ww / 2 - 0.06, wb = wS + ww / 2 + 0.06;
+      blockFace(gb, mp, 0, wa, gAt, () => top, rp, nr, bo2);
+      blockFace(gb, mp, wb, L, gAt, () => top, rp, nr, bo2);
+      blockFace(gb, mp, wa, wb, gAt, () => wY - wh / 2 - 0.06, rp, nr, { ...bo2, wMin: 0.3, wMax: 0.5 });
+      blockFace(gb, mp, wa, wb, () => wY + wh / 2 + 0.06, () => top, rp, nr, { ...bo2, wMin: 0.3, wMax: 0.5 }); }
+    const C = P(wS, wY); const Pw = (s2, y, d) => { const q = P(s2, y); return [q[0] + nx * d, y, q[2] + nz * d]; };
+    gb.box(Pw(wS, wY, -wD), ux, uz, ww / 2, wh / 2, 0.01, [8, 2, 0, 0]);                       // leaded glass (diamond cames in the shader)
+    for (const sg of [-1, 1]) gb.box(Pw(wS + sg * (ww / 2 + 0.03), wY, -wD / 2), ux, uz, 0.035, wh / 2 + 0.03, wD / 2 + 0.02, [K.MORTAR, 3, top, 8.6]);  // reveals
+    gb.box(Pw(wS, wY + wh / 2 + 0.03, -wD / 2), ux, uz, ww / 2 + 0.06, 0.035, wD / 2 + 0.02, [K.MORTAR, 3, top, 8.6]);
+    const FR = [K.IRON, 3, 0, 0];                                                                 // dark iron casement frame + transom
+    for (const sg of [-1, 1]) gb.box(Pw(wS + sg * (ww / 2 - 0.03), wY, -wD + 0.03), ux, uz, 0.035, wh / 2, 0.03, FR);
+    gb.box(Pw(wS, wY + wh / 2 - 0.03, -wD + 0.03), ux, uz, ww / 2, 0.035, 0.03, FR);
+    gb.box(Pw(wS, wY - wh / 2 + 0.03, -wD + 0.03), ux, uz, ww / 2, 0.035, 0.03, FR);
+    gb.box(Pw(wS, wY + wh * 0.18, -wD + 0.03), ux, uz, ww / 2, 0.025, 0.025, FR);
+    gb.box(Pw(wS, wY, -wD + 0.03), ux, uz, 0.02, wh / 2, 0.025, FR);
+    // projecting moulded sill course along the wall (mossy top), as in the target
+    { const s0 = 4.4, s1 = 8.45; const sY = wY - wh / 2 - 0.08; const c0 = Pw((s0 + s1) / 2, sY - 0.06, 0.06);
+      gb.box(c0, ux, uz, (s1 - s0) / 2, 0.14, 0.09, [21, 401, sY + 0.2, 8.6]);
+      gb.box([c0[0] + nx * 0.03, sY + 0.11, c0[2] + nz * 0.03], ux, uz, (s1 - s0) / 2, 0.035, 0.13, [21, 402, sY + 0.2, 8.6]); }
+    // round-topped granite bollard (chasse-roue) at the corner of the bridge, and a faint cool fill on the wall
+    { const bx = 39.55, bz = 114.55, by = site.groundAt(bx, bz) - 0.2, r = 0.37, hgt = 1.62;
+      const cyl = new THREE.CylinderGeometry(r, r * 1.05, hgt, 18, 3); cyl.scale(1, 1, 0.5); cyl.translate(bx, by + hgt / 2, bz);
+      gb.addGeometry(cyl, [21, 333, by + hgt + 0.4, by - 0.9], true);
+      const dome = new THREE.SphereGeometry(r, 18, 6, 0, Math.PI * 2, 0, Math.PI / 2); dome.scale(1, 0.75, 0.5); dome.translate(bx, by + hgt, bz);
+      gb.addGeometry(dome, [21, 334, by + hgt + 0.4, by - 0.9], true); }
+    { const hf = addLight({ pos: [36.0, 12.6, 116.6], color: [0.55, 0.7, 1.0], intensity: 0, range: 7 });
+      const hb = addLight({ pos: [38.4, 10.4, 116.0], color: [1.0, 0.6, 0.3], intensity: 0, range: 3.0 });   // passage spill on the bollard and rail
+      const hw = addLight({ pos: [37.3, 14.8, 119.0], color: [1.0, 0.74, 0.48], intensity: 0, range: 12 });   // warm spill of the street lamps on the gate front
+      const sf = (tod) => { const k = THREE.MathUtils.smoothstep(tod.night ?? 0, 0.2, 0.6); hf.setIntensity(1.2 * k); hw.setIntensity(14 * k); hb.setIntensity(0.8 * k); }; sf(ctx.tod); ctx.onTod(sf); }
+  }
+  // ways paved through the Porte du Roi passage: the gate builds its own floor (re-tag so the village does not lay setts
+  // following the interpolated LiDAR ground, which bulges inside the building footprint)
+  if (gateRing) for (const w of site.osm.ways) {
+    if (!w.t.highway || !w.pts.length) continue;
+    const inside = w.pts.filter((p) => pointInPoly(p[0], p[1], gateRing)).length;
+    if (inside >= Math.max(1, w.pts.length - 1) && (w.t.tunnel || w.t.covered || w.t.bridge)) { w.t.highway_orig = w.t.highway; w.t.highway = 'gate_passage'; owned.add(w.id); }
+  }
+  // shim: the terrain mesh (built from the LiDAR ground interpolated under the removed gate building) bulges up to 2 m
+  // inside the Porte du Roi passage; sink its vertices there just below the gate floor
+  // ditch south of the drawbridge in front of the gate's south pier: the interpolated LiDAR ground rises there as a pale
+  // wedge behind the bridge rail (F04 bottom right); keep it below the deck
+  const ditchAt = (x, z) => { const dx = x - 41.2, dz = z - 116.3; const u = dx * 0.262 + dz * 0.965, v = dx * 0.965 - dz * 0.262;
+    // north of the bridge too: thin terrain spikes stood up against the Poulard flank (pale jagged panels at the start of F04)
+    return ((u > 1.75 && u < 5.0) || (u < -1.75 && u > -4.8)) && v > (u < 0 ? -5.4 : u > 2.2 ? -5.6 : -4.6) && v < -0.05 ? 7.4 : null; };
+  { const tg = ctx.scene.getObjectByName('terrain'); let sunk = 0;
+    if (tg) { tg.updateMatrixWorld(true); const v3 = new THREE.Vector3(), inv = new THREE.Matrix4();
+      tg.traverse((m) => { if (!m.isMesh || !m.geometry?.attributes?.position) return; const P = m.geometry.attributes.position; inv.copy(m.matrixWorld).invert(); let ch = false;
+        for (let i = 0; i < P.count; i++) { v3.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); let f = passageFloorAt(v3.x, v3.z); if (f == null) f = ditchAt(v3.x, v3.z); if (f != null && v3.y > f - 0.06) { v3.y = f - 0.06; v3.applyMatrix4(inv); P.setXYZ(i, v3.x, v3.y, v3.z); ch = true; sunk++; } }
+        if (ch) { P.needsUpdate = true; m.geometry.computeBoundingSphere(); } }); }
+    log('terrain vertices sunk under the gate floor', sunk); }
+  // stair of the Chemin des Remparts from the Boulevard up along the wall (w019); the OSM way is re-tagged so the
+  // village street builder does not lay a second flight in the middle of the lane
+  { const w = site.osm.ways.find((x) => x.id === 41361419); if (w) { buildStair(gb, ctx, w.pts, { width: 1.15, rail: 'left', seed: 41 }); w.t.highway = 'steps_ramparts'; owned.add(w.id); } }
+  { // deep passage of the Porte du Roi: ambient occlusion box for the stone shader
+    const u = mat.userData.uniforms; u.uPC.value.set(45.01, 11.7, 115.27); u.uPU.value.set(0.262, 0.965); u.uPH.value.set(1.9, 4.0, 4.05); }
 
   // ------------------------------------------------------------------ other walls
   const groundAt = (x, z) => site.groundAt(x, z);
@@ -117,7 +227,7 @@ export async function build(ctx) {
   for (const w of site.osm.walls) {
     const b = w.t.barrier;
     if (!(b === 'wall' || b === 'retaining_wall')) continue;
-    if (inAbbey(w)) continue;
+    if (inAbbey(w) || SKIP_WALLS.has(w.id)) continue;
     const L = polyLen(w.pts); if (L < 0.8) continue;
     const kind = b === 'retaining_wall' ? 'retaining' : 'wall';
     const height = w.t.height ? parseFloat(w.t.height) : null;

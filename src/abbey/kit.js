@@ -216,7 +216,7 @@ export function pinnacle(B, F, u, v, w, y0, y1, y2, opts = {}) {
       const f = k / (n + 1); const y = y1 + (y2 - y1) * f; const r = w2 * (1 - f);
       for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         const q = P(sx * (r + 0.06), y, sz * (r + 0.06)); const d = F.dir(sx, 0, sz);
-        const s = (0.1 + 0.08 * (1 - f)) * Math.max(0.6, w / 0.4);
+        const s = (0.1 + 0.08 * (1 - f)) * Math.max(0.6, w / 0.4) * (opts.crocketScale ?? 1);
         CB.triO(add(q, [0, s * 1.4, 0]), add(q, mul(norm(cross(d, UP)), s)), add(q, mul(norm(d), s * 1.6)), d);
         CB.triO(add(q, [0, s * 1.4, 0]), add(q, mul(norm(d), s * 1.6)), add(q, mul(norm(cross(d, UP)), -s)), d);
       }
@@ -248,7 +248,10 @@ export function windowOn(G, S, F, uC, vFace, side, w, y0, h, opts = {}) {
   // glass panel (fan from the centre)
   const cy = Math.min(h * 0.5, ySpring);
   const c = P(0, cy, dv);
-  if (G && !opts.noGlass) for (let i = 0; i < outl.length; i++) { const a = outl[i], b = outl[(i + 1) % outl.length]; G.triO(c, P(a[0], a[1], dv), P(b[0], b[1], dv), out); }
+  if (G && !opts.noGlass) for (let i = 0; i < outl.length; i++) { // ao attribute = 1 at the centre, 0 on the rim (lit windows glow from the core)
+    const a = outl[i], b = outl[(i + 1) % outl.length]; const pa = P(a[0], a[1], dv), pb = P(b[0], b[1], dv);
+    const n = cross(sub(pa, c), sub(pb, c)); if (dot(n, out) < 0) G.tri(c, pb, pa, [1, 0, 0]); else G.tri(c, pa, pb, [1, 0, 0]);
+  }
   if (!S) return;
   const fw = opts.frame ?? Math.max(0.12, w * 0.1), fd = side * (opts.frameDepth ?? 0.12);
   // surround: ribbon around the outline

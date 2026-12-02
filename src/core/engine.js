@@ -116,7 +116,7 @@ export class Engine {
     for (const [k, v] of Object.entries(look)) {
       const u = LOOK[k];
       if (!u) { console.warn('unknown look key', k); continue; }
-      if (Array.isArray(v)) u.value.set(...v); else u.value = v;
+      if (Array.isArray(v) && Array.isArray(u.value)) u.value = v.slice(); else if (Array.isArray(v)) u.value.set(...v); else u.value = v;
     }
   }
 

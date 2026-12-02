@@ -6,11 +6,13 @@ import { Batch } from '../abbey/kit.js';
 import { makeMaterials } from '../abbey/materials.js';
 import { buildPlan, CH, MV } from '../abbey/plan.js';
 import { buildNorthSouth } from '../abbey/blocks.js';
+import { abbeyIsInside } from '../abbey/footprint.js';
+import { farStone, farRoof, trackNight } from '../mount/farlook.js'; // wide-shot (>330 m) look, src/mount (mount builder)
 
 export const testDeps = ['terrain'];
 export const testViews = [
   { pos: [-95, 96, 165], target: [0, 100, 0], fov: 40, tod: { sunEl: 30, sunAz: 210, night: 0 } },           // 0 south-west close, day
-  { pos: [0, 3, 1300], target: [0, 62, 0], fov: 10.6, tod: { sunEl: 35, sunAz: 200, night: 0 } },             // 1 R12 framing (render 1200x800)
+  { pos: [0, 14, 1250], target: [0, 66, 0], fov: 10.6, tod: { sunEl: 35, sunAz: 200, night: 0 } },             // 1 R12 framing (render 1200x800)
   { pos: [40, 150, -40], target: [3, 150, 3], fov: 40, tod: { sunEl: 25, sunAz: 230, night: 0 } },           // 2 spire close-up
   { pos: [115, 108, 95], target: [12, 98, 0], fov: 42, tod: { sunEl: 25, sunAz: 150, night: 0 } },            // 3 south-east close (choir)
   { pos: [-60, 110, -260], target: [5, 85, -20], fov: 34, tod: { sunEl: 30, sunAz: 160, night: 0 } },        // 4 north (Merveille)
@@ -22,9 +24,10 @@ export const testViews = [
 
 export async function build(ctx) {
   const t0 = performance.now();
-  const M = makeMaterials(ctx);
+  const M = await makeMaterials(ctx);
+  trackNight(ctx); farStone(M.stone, { dark: 0.72, grey: 0.75, mosaic: 2.0, grad: 0.6, openings: true }); farStone(M.stoneTrim, { dark: 0.8, grey: 0.7, mosaic: 1.2, grad: 0.6, openings: true }); farRoof(M.roof, { dark: 0.8, grey: 0.7 });
   const det = (x, y, z) => ctx.detail(x, y, z);
-  const opt = { fine: true, spireFine: true, close: det(3, 150, 3) > 0.25, near: det(0, 100, 0) };
+  const opt = { fine: true, spireFine: true, close: det(3, 150, 3) > 0.25, near: det(0, 100, 0), btr: M.addButtress };
   const B = {
     stone: new Batch('stone', 4), trim: new Batch('trim', 4), roof: new Batch('roof', 4), glass: new Batch('glass', 2), lit: new Batch('lit', 2),
     dark: new Batch('dark', 2), copper: new Batch('copper', 2), gold: new Batch('gold', 1), lead: new Batch('lead', 2), lawn: new Batch('lawn', 2),
@@ -47,14 +50,8 @@ export async function build(ctx) {
     .filter((k) => reg[k]).map((k) => ({ name: k, pos: reg[k] }));
   reg.bounds = { min: [-75, 40, -60], max: [60, 170, 45] };
   // built footprint of the abbey (roofs, terraces, courts): other modules (vegetation, village) should not place things here
-  const rects = [[CH, -63, 35, -23.5, 21], [MV, -35, 37.5, -3, 23.5]];
-  const polys = [[[-37.5, 25.9], [-6.4, 39.3], [11.4, 33.3], [36.2, 24.0], [52.5, -9.5], [44, -19.5], [38, -30], [38, -38], [36, -42]]];
-  const inPoly = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c; } return c; };
-  reg.isInside = (x, z, margin = 0) => {
-    for (const [F, u0, u1, v0, v1] of rects) { const [u, v] = F.toLocal(x, z); if (u > u0 - margin && u < u1 + margin && v > v0 - margin && v < v1 + margin) return true; }
-    for (const P of polys) if (inPoly(x, z, [...P, [3, 3]])) return true;
-    return false;
-  };
+  reg.isInside = abbeyIsInside; // same as src/abbey/footprint.js (importable before the abbey is built)
+
   ctx.registry.abbey = reg;
   ctx.stats.abbey_trisK = Math.round(tris / 1000);
   console.log('[abbey] built', JSON.stringify({ trisK: Math.round(tris / 1000), fine: opt.fine, spireFine: opt.spireFine, s: ((performance.now() - t0) / 1000).toFixed(1) }));

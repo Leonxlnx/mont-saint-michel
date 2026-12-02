@@ -143,8 +143,8 @@ export function buildHeights(ctx) {
     }
     console.log('[terrain] wall-foot cells clamped to sand:', nClamp);
   }
-  // R01 spit: low sand ridge carrying the rubble spur (flat top ~0.4 m above mid-tide water, pointed tip)
-  {
+  // R01 spit (disabled: F01 shows the main groyne itself)
+  if (false) {
     const L = waterLevels(ctx).river;
     for (let r = 0; r < H; r++) { const z = z0 + r * px; if (z < 410 || z > 432) continue;
       for (let c = 0; c < W; c++) { const x = x0 + c * px; if (x < -72 || x > -40) continue;
@@ -171,6 +171,17 @@ export function buildHeights(ctx) {
       for (let k = 0; k < holes.length; k++) hI[holes[k]] = vals[k];
     }
     for (const i of holes) if (hI[i] !== hI[i]) hI[i] = dtm.data[i];
+  }
+  // LiDAR clutter along the passerelle (piles, their scour lumps, shadows of the deck): relax the flats within ~14 m
+  {
+    const band = [], orig = [];
+    for (let i = 0; i < W * H; i++) { const d = dBr[i] * px; if (d >= 2.5 && d < 14 && wIsl[i] < 0.5) { band.push(i); orig.push(hI[i]); } }
+    const vals = new Float32Array(band.length);
+    for (let it = 0; it < 60; it++) {
+      for (let k = 0; k < band.length; k++) { const i = band[k]; const v = (hI[i - 1] + hI[i + 1] + hI[i - W] + hI[i + W]) * 0.25; vals[k] = v === v ? v : hI[i]; }
+      for (let k = 0; k < band.length; k++) hI[band[k]] = vals[k];
+    }
+    for (let k = 0; k < band.length; k++) { const i = band[k]; const w = 1 - smooth(8, 14, dBr[i] * px); hI[i] = orig[k] + (hI[i] - orig[k]) * w; }
   }
 
   // ---- south grid (5 m): edited old bay DTM
@@ -232,6 +243,12 @@ export function buildHeights(ctx) {
       const t = smooth(0, edgeM, e);
       hI[i] = hI[i] * t + outer(x, z) * (1 - t);
     }
+  }
+  // per-shot set dressing: F02 sand beach spit at the camera (target F02: wet sand strip sloping into calm water)
+  const spit = beachSpit(ctx);
+  if (spit) {
+    for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) { const x = x0 + c * px, z = z0 + r * px; const y = spit(x, z, hI[r * W + c]); if (y !== null) { hI[r * W + c] = y; wIsl[r * W + c] = Math.min(wIsl[r * W + c], 0.99); } }
+    for (let r = 0; r < S.h; r++) for (let c = 0; c < S.w; c++) { const y = spit(S.x0 + c * S.px, S.z0 + r * S.px, hS[r * S.w + c]); if (y !== null) hS[r * S.w + c] = y; }
   }
   const G = { x0, z0, px, w: W, h: H };
   const blurI = boxBlur(hI, W, H, ISL_BLUR_R);
@@ -334,4 +351,26 @@ export function smoothIsland(hf, site) {
     hI[i] = hI[i] + (sm[k] + micro * t - hI[i]) * t; wIsl[i] = Math.min(wIsl[i], 0.99); n++;
   }
   console.log('[terrain] island terrace smoothing cells:', n);
+}
+
+// F02 beach: waterline from just ahead-left of the camera curving away to the right; sand rises gently (5 %) to
+// ~0.7 m above the water. Applied only when building shot F02 (camera-specific dressing, not in the LiDAR).
+export function beachSpit(ctx) {
+  if (ctx.params?.shot !== 'F02') return null;
+  const L = waterLevels(ctx).sea;
+  const C = [524, 455], T = [0, 0];
+  let dx = T[0] - C[0], dz = T[1] - C[1]; const l = Math.hypot(dx, dz); dx /= l; dz /= l;
+  const rx = -dz, rz = dx; // right of the view
+  return (x, z, h0) => {
+    const ox = x - C[0], oz = z - C[1];
+    const u = ox * dx + oz * dz, v = ox * rx + oz * rz; // ahead, right
+    const R = Math.hypot(ox, oz); if (R > 260) return null;
+    // waterline: v = -4 + 0.75 * u (curving), land on the right side
+    const s = (v - (-37 + 0.8 * u + 0.0012 * (u - 50) * (u - 50))) * 0.78 + 2.0 * Math.sin(u * 0.07) * Math.sin(v * 0.05) + 2.0 * Math.sin(u * 0.031 + 1.3) + 1.5 * Math.abs(Math.sin(u * 0.11 + v * 0.02)) - 4.0;
+    const y = L - 0.15 + Math.min(2.2, Math.max(-0.6, 0.07 * s + 0.0025 * Math.max(0, s) * Math.max(0, s)));
+    const w = 1 - smooth(180, 260, R);
+    const target = h0 + (y - h0) * w;
+    // inside the dressing the LiDAR flats must not poke through (they made dark / sky-tinted lumps on the beach)
+    return target + (Math.max(h0, target) - target) * (1 - smooth(0.6, 1.0, w));
+  };
 }

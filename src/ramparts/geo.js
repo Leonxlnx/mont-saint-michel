@@ -14,9 +14,23 @@ export const V = { sub, cross, norm };
 export class GB {
   constructor() { this.p = []; this.n = []; this.uv = []; this.s = []; this.count = 0; }
   // one triangle; normals per vertex (or one face normal), uv per vertex (or world mapping), stone vec4
-  tri(a, b, c, s, na, nb, nc, ua, ub, uc) {
+  tri(a, b, c, s, na, nb, nc, ua, ub, uc, deep = 0) {
     if (!na) { na = nb = nc = norm(cross(sub(b, a), sub(c, a))); }
     if (!ua) { const fn = norm(cross(sub(b, a), sub(c, a))); ua = wuv(a, fn); ub = wuv(b, fn); uc = wuv(c, fn); }
+    // mortar bed behind geometric stones: recessed 8 mm and cut into small triangles (large coplanar triangles poke
+    // through the stone faces with the logarithmic depth buffer)
+    if ((Array.isArray(s[0]) ? s[0][0] : s[0]) === 11) {
+      if (deep === 0) { const fn = norm(cross(sub(b, a), sub(c, a))); const r = 0.008; a = a.map((v, i) => v - fn[i] * r); b = b.map((v, i) => v - fn[i] * r); c = c.map((v, i) => v - fn[i] * r); }
+      const L = Math.max(Math.hypot(...sub(a, b)), Math.hypot(...sub(b, c)), Math.hypot(...sub(c, a)));
+      if (L > 0.7 && deep < 8) {
+        const m = (p, q) => p.map((v, i) => (v + q[i]) / 2);
+        const mab = m(a, b), mbc = m(b, c), mca = m(c, a), nab = m(na, nb), nbc = m(nb, nc), nca = m(nc, na), uab = m(ua, ub), ubc = m(ub, uc), uca = m(uc, ua);
+        const S3 = Array.isArray(s[0]) ? s : [s, s, s]; const sab = m(S3[0], S3[1]), sbc = m(S3[1], S3[2]), sca = m(S3[2], S3[0]);
+        this.tri(a, mab, mca, [S3[0], sab, sca], na, nab, nca, ua, uab, uca, deep + 1); this.tri(mab, b, mbc, [sab, S3[1], sbc], nab, nb, nbc, uab, ub, ubc, deep + 1);
+        this.tri(mca, mbc, c, [sca, sbc, S3[2]], nca, nbc, nc, uca, ubc, uc, deep + 1); this.tri(mab, mbc, mca, [sab, sbc, sca], nab, nbc, nca, uab, ubc, uca, deep + 1);
+        return;
+      }
+    }
     this.p.push(...a, ...b, ...c); this.n.push(...na, ...nb, ...nc); this.uv.push(...ua, ...ub, ...uc);
     const S = Array.isArray(s[0]) ? s : [s, s, s];
     this.s.push(...S[0], ...S[1], ...S[2]); this.count++;

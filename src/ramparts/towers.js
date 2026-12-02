@@ -1,7 +1,7 @@
 // Towers: round / polygonal bodies with batter, machicolation corbel rings, crenellated or plain parapets,
 // paved platforms, conical slate roofs, turrets (Tour Gabriel), echauguettes.
 import * as THREE from 'three';
-import { GB, resample, polyArea, centroid, pointInPoly } from './geo.js';
+import { resample, polyArea, centroid, pointInPoly } from './geo.js';
 import { buildCityWall, quadN, smooth } from './walls.js';
 import { K } from './stone.js';
 
@@ -77,7 +77,46 @@ export function buildTower(gb, ctx, def, rng) {
     W.open = st.map((p) => def.cityLines.every((pl) => distPolyline(p[0], p[1], pl) > 1.3));
   }
   const res = buildCityWall(gb, W, { mach: def.mach, seed: def.seed, rng, detail: (x, y, z) => ctx.detail(x, y, z), thick: def.thick ?? 1.6,
-    minH: 1, maxH: 60, noMerlons: def.noMerlons, merlonW: def.merlonW, crenelW: def.crenelW, noCaps: true, kindBody: def.kind ?? K.ASHLAR, loopholes: def.loopholes, corbelSpacing: def.corbelSpacing, near: def.near });
+    minH: 1, maxH: 60, noMerlons: def.noMerlons, merlonW: def.merlonW, crenelW: def.crenelW, noCaps: true, kindBody: def.kind ?? K.ASHLAR, loopholes: def.loopholes, corbelSpacing: def.corbelSpacing, near: def.near, blockOpts: def.blockOpts });
+  // rounded string course (torus) below the parapet (Tour du Roi, w053)
+  if (def.torus) {
+    const yt = def.torus.y, r = def.torus.r ?? 0.17; const ringO = offsetRing(ring, 0.02);
+    const Nr = ringO.map((p, i) => { const q = ringO[(i + 1) % ringO.length], a = ringO[(i - 1 + ringO.length) % ringO.length]; let nx = q[1] - a[1], nz = -(q[0] - a[0]); const l = Math.hypot(nx, nz) || 1; return [nx / l, nz / l]; });
+    let u = 0; const segs = 6;
+    for (let i = 0; i < ringO.length; i++) {
+      const j = (i + 1) % ringO.length; const L = Math.hypot(ringO[j][0] - ringO[i][0], ringO[j][1] - ringO[i][1]);
+      for (let k = 0; k < segs; k++) {
+        const a0 = -Math.PI / 2 + Math.PI * k / segs, a1 = -Math.PI / 2 + Math.PI * (k + 1) / segs;
+        const P = (idx, a) => [ringO[idx][0] + Nr[idx][0] * Math.cos(a) * r, yt + Math.sin(a) * r, ringO[idx][1] + Nr[idx][1] * Math.cos(a) * r];
+        const Nn = (idx, a) => [Nr[idx][0] * Math.cos(a), Math.sin(a), Nr[idx][1] * Math.cos(a)];
+        quadN(gb, P(i, a0), P(j, a0), P(j, a1), P(i, a1), [Nn(i, a0), Nn(j, a0), Nn(j, a1), Nn(i, a1)], [K.MONO, def.seed + i * 0.37, def.yTop, def.yFoot], [u, yt + a0 * r], [u + L, yt + a0 * r], [u + L, yt + a1 * r], [u, yt + a1 * r]);
+      }
+      u += L;
+    }
+  }
+  // windows with iron grilles and dressed frames, facing given directions
+  const cR = centroid(ring);
+  const rayHit = (dx, dz) => { let best = null; for (let i = 0; i < ring.length; i++) { const a = ring[i], b = ring[(i + 1) % ring.length];
+    const ex = b[0] - a[0], ez = b[1] - a[1]; const den = dx * ez - dz * ex; if (Math.abs(den) < 1e-9) continue;
+    const t = ((a[0] - cR[0]) * ez - (a[1] - cR[1]) * ex) / den, s2 = ((a[0] - cR[0]) * dz - (a[1] - cR[1]) * dx) / den;
+    if (t > 0 && s2 >= 0 && s2 <= 1 && (!best || t < best)) best = t; } return best; };
+  for (const w of def.windows || []) {
+    const l = Math.hypot(w.dir[0], w.dir[1]); const dx = w.dir[0] / l, dz = w.dir[1] / l; const t = rayHit(dx, dz); if (!t) continue;
+    const p = [cR[0] + dx * t, cR[1] + dz * t]; const ax = -dz, az = dx; // along the wall
+    const at = (off, y) => [p[0] + dx * off, y, p[1] + dz * off];
+    const S = [K.MONO, def.seed + w.y, def.yTop, def.yFoot];
+    gb.box(at(-0.2, w.y), ax, az, w.w / 2, w.h / 2, 0.25, [K.VOID, 1, 0, 0], 'f');
+    gb.box(at(0.02, w.y + w.h / 2 + 0.13), ax, az, w.w / 2 + 0.16, 0.13, 0.1, S);
+    gb.box(at(0.03, w.y - w.h / 2 - 0.09), ax, az, w.w / 2 + 0.14, 0.09, 0.12, S);
+    for (const sg of [-1, 1]) gb.box([p[0] + ax * sg * (w.w / 2 + 0.08) + dx * 0.01, w.y, p[1] + az * sg * (w.w / 2 + 0.08) + dz * 0.01], ax, az, 0.08, w.h / 2, 0.1, S);
+    const I = [K.IRON, 0, 0, 0];
+    for (let k = 1; k < 4; k++) gb.box([p[0] + ax * (-w.w / 2 + k * w.w / 4) - dx * 0.06, w.y, p[1] + az * (-w.w / 2 + k * w.w / 4) - dz * 0.06], ax, az, 0.014, w.h / 2, 0.014, I);
+    for (let k = 1; k < 5; k++) gb.box([p[0] - dx * 0.06, w.y - w.h / 2 + k * w.h / 5, p[1] - dz * 0.06], ax, az, w.w / 2, 0.014, 0.014, I);
+  }
+  if (def.spout) { // projecting stone gargoyle / spout at the torus
+    const l = Math.hypot(...def.spout.dir); const dx = def.spout.dir[0] / l, dz = def.spout.dir[1] / l; const t = rayHit(dx, dz);
+    if (t) { const p = [cR[0] + dx * t, cR[1] + dz * t]; gb.box([p[0] + dx * 0.55, def.spout.y, p[1] + dz * 0.55], dx, dz, 0.7, 0.13, 0.13, [K.MONO, def.seed + 9, def.yTop, def.yFoot]); }
+  }
   // platform: polygon cap at walk level
   const yWalk = def.yTop - 1.85;
   const thick = def.thick ?? 1.6;

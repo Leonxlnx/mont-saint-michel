@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { v3, srgb, jit, mixc } from './mesh.js';
 import { clean, area2, centroid, outward, pointInPoly, distPolyEdge, distPolyline, convexParts, principalAxis, clipHalf, outsetConvex, isConvex } from './geom.js';
 import { Facade } from './facade.js';
+import { slateField } from './slates.js';
+import { heroFor } from './heroes.js';
 
 export const SKIP_NAMES = new Set(["Tour du Roi", "Tour de l'Arcade", 'Tour Basse', 'Tour du Nord', 'Bastion de la Tour Boucle', 'Tour Demi-Lune', 'Porte du Roi',
   'Mairie du Mont-Saint-Michel', "Tour de l'Avancée", 'Tour Gabriel', 'Logis du Roi', 'Porte du Roy']);
@@ -11,7 +13,7 @@ const SPECIAL = new Set([]);
 const PAL = {
   granite: srgb(236, 230, 220), graniteWarm: srgb(242, 224, 202), graniteGrey: srgb(214, 214, 214),
   renderWhite: srgb(236, 230, 214), renderCream: srgb(232, 214, 176), renderOchre: srgb(214, 182, 128), renderGrey: srgb(205, 200, 190),
-  timberDark: srgb(58, 42, 32), timberRed: srgb(128, 44, 32), timberOx: srgb(104, 38, 30), timberGrey: srgb(84, 76, 68), timberGreen: srgb(52, 62, 46),
+  timberDark: srgb(50, 40, 33), timberRed: srgb(100, 44, 36), timberOx: srgb(84, 40, 32), timberGrey: srgb(74, 68, 62), timberGreen: srgb(64, 80, 70),
   slate: srgb(235, 240, 250), slateWarm: srgb(250, 240, 228), shingle: srgb(150, 152, 158), shingleWood: srgb(140, 130, 120),
 };
 
@@ -75,8 +77,9 @@ function makeUnits(F, rng) {
 function percentile(arr, p) { if (!arr.length) return NaN; const a = arr.slice().sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.max(0, Math.floor(p * (a.length - 1))))]; }
 
 // roof description for a convex unit
-function roofOf(U, rng, forceHip) {
-  const ax = principalAxis(U);
+function roofOf(U, rng, forceHip, axisHint = null) {
+  let ax = principalAxis(U);
+  if (axisHint) ax = { ...ax, ux: axisHint[0], uz: axisHint[1] };
   const ratio = (ax.u1 - ax.u0) / Math.max(0.5, ax.v1 - ax.v0);
   let hip = forceHip || (ratio < 1.18 && rng.chance(0.25));
   const eaves = [], gables = [];
@@ -105,13 +108,28 @@ export function buildHouses(ctx, B, env) {
     const units = makeUnits(F, rng);
     const isChapel = /chapel|church/.test(F.t.building || '') || /Chapelle|glise/.test(F.name);
     const isTank = F.t.man_made === 'storage_tank';
+    const cents = units.map((u) => centroid(u));
     for (let ui = 0; ui < units.length; ui++) {
       const U = units[ui];
       const ur = rng.fork('u' + ui);
       const h = unitHeights(env, U, ur, F, isChapel);
       if (!h) continue;
-      const roof = isTank || h.flat ? null : roofOf(U, ur, isChapel ? false : h.forceHip);
-      const house = { F, U, ui, rng: ur, h, roof, isChapel, isTank, c: centroid(U) };
+      // on the shop streets many houses turn their gable to the street (ridge perpendicular to it)
+      let hint = null;
+      if (!isChapel && !isTank && env.shopLines) {
+        const c0 = centroid(U); let best = null;
+        for (const L of env.shopLines) for (let k = 0; k < L.length - 1; k++) {
+          const a = L[k], b = L[k + 1]; const dx = b[0] - a[0], dz = b[1] - a[1]; const l2 = dx * dx + dz * dz || 1e-9;
+          const t = Math.max(0, Math.min(1, ((c0[0] - a[0]) * dx + (c0[1] - a[1]) * dz) / l2));
+          const d = Math.hypot(c0[0] - a[0] - t * dx, c0[1] - a[1] - t * dz);
+          if (!best || d < best.d) best = { d, tx: dx / Math.sqrt(l2), tz: dz / Math.sqrt(l2) };
+        }
+        const hh = heroFor(F, centroid(U), cents);
+        const want = hh && hh.gable !== undefined ? hh.gable : ur.chance(0.6);
+        if (best && best.d < 14 && want) hint = [-best.tz, best.tx];
+      }
+      const roof = isTank || h.flat ? null : roofOf(U, ur, isChapel ? false : h.forceHip, hint);
+      const house = { F, U, ui, rng: ur, h, roof, isChapel, isTank, c: centroid(U), cents };
       houses.push(house);
     }
   }
@@ -183,16 +201,16 @@ function buildUnit(ctx, B, env, H, obst, fac) {
 
   // ------------------------------------------------ style
   const zSouth = c[1];
-  const nearGR = distPolyline(c[0], c[1], env.grandeRue) < 12;
+  const nearGR = Math.min(...env.shopLines.map((l) => distPolyline(c[0], c[1], l))) < 12;
   let style;
   if (H.isChapel) style = 'chapel';
   else if (H.isTank) style = 'stone';
-  else style = pick(rng, [['stone', 44], ['timber', nearGR ? 26 : 12], ['shingle', nearGR ? 24 : 12], ['render', 9]]);
+  else style = pick(rng, [['stone', nearGR ? 20 : 44], ['timber', nearGR ? 55 : 12], ['shingle', nearGR ? 32 : 16], ['render', 9]]);
   const S = H.style = {
     kind: style,
     stoneTint: jit(pick(rng, [[PAL.granite, 5], [PAL.graniteWarm, 3], [PAL.graniteGrey, 3]]), rng, 0.1, 0.03),
     renderTint: jit(style === 'timber' ? pick(rng, [[PAL.renderCream, 5], [PAL.renderWhite, 3], [PAL.renderOchre, 1]]) : pick(rng, [[PAL.renderWhite, 4], [PAL.renderCream, 4], [PAL.renderOchre, 2], [PAL.renderGrey, 2]]), rng, 0.05, 0.02),
-    timber: jit(pick(rng, [[PAL.timberDark, 5], [PAL.timberRed, 3], [PAL.timberOx, 2], [PAL.timberGrey, 1.5], [PAL.timberGreen, 0.5]]), rng, 0.1, 0.03),
+    timber: jit(pick(rng, [[PAL.timberDark, 5], [PAL.timberRed, 3], [PAL.timberOx, 2], [PAL.timberGrey, 1.5], [PAL.timberGreen, 1.5], [srgb(118, 98, 64), 1.5]]), rng, 0.1, 0.03),
     slateTint: jit(pick(rng, [[PAL.slate, 6], [PAL.slateWarm, 2]]), rng, 0.08, 0.03),
     shingle: jit(pick(rng, [[PAL.shingle, 3], [PAL.shingleWood, 2]]), rng, 0.08, 0.02),
     jetty: style === 'timber' ? rng.range(0.22, 0.45) : style === 'shingle' ? rng.range(0, 0.25) : 0,
@@ -203,6 +221,28 @@ function buildUnit(ctx, B, env, H, obst, fac) {
     flowers: rng.chance(0.35),
     ashlar: H.isChapel || rng.chance(0.28),
   };
+  const hero = heroFor(F, H.c, H.cents || [H.c]);
+  if (hero) {
+    const { units, west, test, ...o } = hero; void units; void west; void test;
+    Object.assign(S, o); H.hero = true;
+    if (S.kind === 'timber' && hero.jetty === undefined) S.jetty = 0.3;
+    if (S.kind === 'stone' || S.kind === 'render') { if (hero.jetty === undefined) S.jetty = 0; }
+    if (hero.shutters !== undefined) S.shutters = hero.shutters;
+  }
+  if (ctx.params?.shot === 'F05') { // blue-hour Grande Rue (film target): weathered, stained plaster, dark timbers, dark frames
+    { const wb = [0.052, 0.034, 0.022]; S.timber = S.timber.map((x, i) => x * 0.25 + wb[i] * 0.75 * (0.85 + 0.3 * (Math.abs(Math.sin(F.id * 0.37)) % 1))); } // weathered brown-grey oak everywhere (no green / red painted timbers in the target)
+    { const pb = srgb(208, 194, 164); S.renderTint = S.renderTint.map((x, i) => x * 0.4 + pb[i] * 0.6); }
+    S.renderTint = [S.renderTint[0] * 0.9, S.renderTint[1] * 0.86, S.renderTint[2] * 0.76];
+    S.timber = S.timber.map((x) => x * 1.15);
+    S.jetty = (S.jetty || 0) * 0.5;
+    { const g = (S.renderTint[0] + S.renderTint[1] + S.renderTint[2]) / 3; S.renderTint = S.renderTint.map((x) => x * 0.75 + g * 0.25); }
+    if (S.frame[0] > 0.6 && S.frame[2] > 0.5) S.frame = srgb(70, 52, 40);
+    { const gr = (c) => Array.isArray(c) && c[1] > c[0] * 1.05 && c[1] > c[2] * 0.9; // F05: no green / teal shopfronts, frames or awnings in the target's lane
+      if (gr(S.frame)) S.frame = srgb(66, 46, 36); if (gr(S.shopCol)) S.shopCol = srgb(84, 30, 26); if (gr(S.shutters)) S.shutters = srgb(92, 70, 52); if (gr(S.awning)) S.awning = srgb(170, 150, 118); }
+    if (S.awnBig) S.awning = srgb(226, 210, 178); // the target's big awning reads light cream canvas
+    if (S.squareStones) S.stoneScale = 0.72; // near-right pier: smaller rubble like the target
+    S.stoneTint = S.stoneTint.map((x) => x * 0.8); // target stone reads darker than the lamp-lit timber
+  }
   // ------------------------------------------------ walls
   const cut = new Set(); // edges that are shared with other units of the same footprint
   const edges = [];
@@ -217,7 +257,7 @@ function buildUnit(ctx, B, env, H, obst, fac) {
       if (pointInPoly(x, z, F.P)) { inSelf++; inside++; } else if (insideAny(x, z, obst, F.id)) inside++;
     }
     const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-    const dGR = distPolyline(mx + o[0], mz + o[1], env.grandeRue);
+    const dGR = Math.min(...env.shopLines.map((l) => distPolyline(mx + o[0], mz + o[1], l)));
     let dLane = Infinity; for (const L2 of env.lanes) dLane = Math.min(dLane, distPolyline(mx + o[0], mz + o[1], L2));
     const party = inside >= 2;
     const isGable = roof ? roof.gables.includes(i) : false;
@@ -251,7 +291,7 @@ function buildRoof(ctx, B, H, edges) {
     const e = edges.find((q) => q.i === i);
     const isE = roof.eaves.includes(i);
     let o = isE ? rng.range(0.3, 0.5) : rng.range(0.15, 0.28);
-    if (e && !e.party && e === H.front) o += S.jetty;
+    if (e && !e.party && e === H.front) o += S.multiJetty ? S.jetty * Math.max(1, H.levels.length - (S.cladFrom ?? 1)) : S.jetty;
     if (e && e.party) o = isE ? 0.05 : 0.0;
     off.push(o);
   }
@@ -284,6 +324,17 @@ function buildRoof(ctx, B, H, edges) {
     const n = v3.norm([oi[0] * k, 1, oi[1] * k]);
     const tl = jit(tint, rng, 0.04, 0.01);
     slate.convex(orient(P3, n), tl, (p) => uvF(p), n);
+    { // individual slates near the camera
+      const fc2 = face.reduce((m, q) => [m[0] + q[0] / face.length, m[1] + q[1] / face.length], [0, 0]);
+      if (ctx.distToFocus(fc2[0], eave + k * dEdge(U, i, fc2[0], fc2[1]), fc2[1]) < 28) {
+        const ui = U[i]; const O = [ui[0], eave, ui[1]];
+        const Vd = [-oi[0] / sec, k / sec, -oi[1] / sec];
+        let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+        for (const q of face) { const uu = (q[0] - ui[0]) * ed[0] + (q[1] - ui[1]) * ed[1], vv = dEdge(U, i, q[0], q[1]) * sec; u0 = Math.min(u0, uu); u1 = Math.max(u1, uu); v0 = Math.min(v0, vv); v1 = Math.max(v1, vv); }
+        const inside = (uu, vv) => { const d = vv / sec; const x = ui[0] + ed[0] * uu - oi[0] * d, z = ui[1] + ed[1] * uu - oi[1] * d; return pointInPoly(x, z, face); };
+        slateField(B.get('blocks'), v3.add(O, v3.mul(n, 0.004)), [ed[0], 0, ed[1]], Vd, n, u0, u1, v0, v1, inside, rng, { exp: rng.range(0.11, 0.14), w: rng.range(0.22, 0.3), tint: tint.map((x) => x * 0.95), lichen: rng.range(0.03, 0.12) });
+      }
+    }
     // underside (boarded soffit) and edge strips
     const wood = B.get('wood');
     const under = P3.map((p) => [p[0], p[1] - th, p[2]]);

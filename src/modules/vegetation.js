@@ -9,6 +9,7 @@ import { SPECIES, makeSkeleton, buildTemplate } from '../vegetation/treegen.js';
 import { makeLeafAtlas, makeBarkTexture } from '../vegetation/leaftex.js';
 import { vegUniforms, makeLeafMaterial, makeBarkMaterial } from '../vegetation/vegmat.js';
 import { buildGround, buildRockCover } from '../vegetation/ground.js';
+import { farLeaf, trackNight } from '../mount/farlook.js'; // wide-shot (>240 m) crown look, src/mount
 
 const VARIANTS = { holm: 3, oak: 2, ash: 2, syc: 3, pine: 2, lime: 2, chestnut: 1, small: 3, shrub: 4 };
 // leaf tint per species (multiplies the atlas colour): late summer, holm oak darkest, ash lightest
@@ -22,6 +23,7 @@ export async function build(ctx) {
   const atlas = makeLeafAtlas(ctx.renderer), bark = makeBarkTexture(ctx.renderer);
   const U = vegUniforms(ctx);
   const leafMat = makeLeafMaterial(ctx, atlas, U);
+  trackNight(ctx); farLeaf(leafMat);
   const barkMat = makeBarkMaterial(ctx, bark);
   const rng = ctx.rng('veg-instances');
   const skels = {}, tpls = {}, lists = {};
@@ -52,8 +54,8 @@ export async function build(ctx) {
     p.set(x, y0, z);
     m4.compose(p, q, s);
     const T = TINT[sp];
-    const b = rng.range(0.66, 0.92);
-    const c = new THREE.Color(T[0] * b * rng.range(0.95, 1.06), T[1] * b, T[2] * b * rng.range(0.9, 1.08));
+    const b = rng.range(0.92, 1.28);
+    const c = new THREE.Color(T[0] * b * rng.range(0.8, 0.92), T[1] * b * 1.05, T[2] * b * rng.range(0.85, 1.05));
     if (rng.chance(0.06)) c.multiply(new THREE.Color(1.12, 1.05, 0.75)); // early yellowing
     const bk = SPECIES[sp].bark;
     const cb = new THREE.Color(bk[0], bk[1], bk[2]).multiplyScalar(rng.range(0.85, 1.1));
@@ -78,6 +80,28 @@ export async function build(ctx) {
     add(t.sp, t.x, t.z, Htot, t.r);
   }
   for (const sh of shrubs) if (!onAbbey(sh.x, sh.z)) add('shrub', sh.x, sh.z, sh.h + 0.25, sh.r);
+  // wide shots (camera > 250 m, mount builder): fill the mapped woods / scrub on the slopes with far-LOD crowns where the
+  // DSM crown detector left gaps, so the slopes read as continuous lush canopy (as from the flats) instead of bare rock
+  const FF = ctx.focus[0];
+  if (FF && Math.hypot(FF.x, FF.z) > 250) {
+    const frng = ctx.rng('veg-far-fill');
+    const have = trees.concat(shrubs);
+    const near = (x, z, r) => have.some((t) => Math.abs(t.x - x) < r && Math.abs(t.z - z) < r && Math.hypot(t.x - x, t.z - z) < r);
+    let nFill = 0; const rej = [0, 0, 0, 0, 0];
+    for (let z = -140; z < 150 && nFill < 420; z += 6) for (let x = -170; x < 170 && nFill < 420; x += 6) {
+      const jx = x + frng.range(-2.5, 2.5), jz = z + frng.range(-2.5, 2.5);
+      const k = F.idx(jx, jz); if (k < 0 || !F.isl[k] || F.B[k]) { rej[0]++; continue; }
+      const g = ctx.site.groundAt(jx, jz); if (g < 10 || g > 62) { rej[1]++; continue; }
+      // mapped woods / scrub, or the wooded west and north-west flanks (Bois de l'Abbaye) below the abbey
+      const westWood = jx < -25 && (F.rock?.slope?.[k] ?? 0) < 52 && !F.grass[k] && frng.chance(0.75);
+      if (!(F.wood[k] || F.heath[k] || westWood)) { rej[2]++; continue; }
+      if (near(jx, jz, 5.5)) { rej[3]++; continue; } if (onAbbey(jx, jz)) { rej[4]++; continue; }
+      const big = F.wood[k] ? 1 : 0.6;
+      add(frng.chance(0.55) ? 'holm' : frng.chance(0.5) ? 'oak' : 'syc', jx, jz, frng.range(5, 10) * big, frng.range(2.8, 4.2) * big, 2);
+      have.push({ x: jx, z: jz }); nFill++;
+    }
+    console.log('[veg] far fill crowns', nFill, 'rejects', rej.join(','));
+  }
   const group = new THREE.Group(); group.name = 'vegetation';
   let tris = 0, inst = 0;
   for (const [key, L] of Object.entries(lists)) {

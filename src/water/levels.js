@@ -6,5 +6,10 @@ export function waterLevels(ctx) {
   if (ctx.params?.water) { const y = Number(ctx.params.water); return { river: y, sea: y, tide: 'custom' }; }
   if (tide === 'low') return { river: 2.2, sea: 2.2, tide };
   if (tide === 'high') return { river: 6.9, sea: 6.9, tide };
-  return { river: 2.45, sea: 2.45, tide };
+  // film shots whose targets show the sea over the flats (calm water mirroring the mount)
+  // chop: 0 = long-exposure glass (R01/F01), 1 = night sea broken into light streaks (F10)
+  const SHOT = { F02: [5.45, 0.35], F07: [4.3, 0.04], F10: [4.9, 1.0] };
+  const sl = SHOT[ctx.params?.shot];
+  if (sl) return { river: sl[0], sea: sl[0], tide: 'shot', chop: sl[1] };
+  return { river: 2.45, sea: 2.45, tide, chop: 0.15 };
 }

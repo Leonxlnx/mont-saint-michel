@@ -58,7 +58,7 @@ export function buildTerrainMesh(ctx, hf, { micro, k = 0.0075, kFlat = 0.03, min
   const buckets = new Map();
   for (const L of leaves) {
     const tx = Math.floor(L.cx / 2048), tz = Math.floor(L.cz / 2048);
-    const near = L.d < 1500 ? 1 : 0;
+    const near = L.d < 1500 && Math.abs(L.cx) < 260 && Math.abs(L.cz) < 260 ? 1 : 0; // only the mount casts shadows (flats self-shadowing at grazing sun = blocky bands)
     const key = tx + ',' + tz + ',' + near;
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(L);

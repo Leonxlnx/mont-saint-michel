@@ -165,7 +165,7 @@ export function buildCityWall(gb, W, o) {
       const horiz = Math.abs(dA[1]) < Math.abs(dA[0]) * 0.8;
       const uvf = (s, p, off) => (horiz ? [s, off] : [s, p[1]]);
       let qk = kind;
-      if (o.near && !horiz && (kind === KB || kind === K.RAMPART || kind === K.ASHLAR) && Math.abs(dA[1]) > 0.15) {
+      if (o.near && !horiz && (kind === KB || kind === K.RAMPART || kind === K.ASHLAR || kind === 19) && Math.abs(dA[1]) > 0.15) {
         const mid = [(a0[0] + b1[0]) / 2, (a0[1] + b1[1]) / 2, (a0[2] + b1[2]) / 2];
         if (o.near(mid, 2)) { qk = K.MORTAR; (nearRuns[k] ||= []).push(i); }
       }
@@ -205,7 +205,7 @@ export function buildCityWall(gb, W, o) {
         const nl = Math.hypot(e.nx, e.nz) || 1;
         return { p: [e.x + e.nx / nl * off, y, e.z + e.nz / nl * off], n: [e.nx / nl * no, ny, e.nz / nl * no] }; };
       const yLo = (s) => { const e = edge(s); return Math.min(e.yA, e.yB); }, yHi = (s) => { const e = edge(s); return Math.max(e.yA, e.yB); };
-      blockFace(gb, map, W.S[i0], W.S[i1], yLo, yHi, rng, (p) => o.near(p, 2), { yTop: yTop[i0], yBase: yFoot[i0] + 0.9, hMin: KB === K.ASHLAR ? 0.28 : 0.2, hMax: KB === K.ASHLAR ? 0.55 : 0.48 });
+      blockFace(gb, map, W.S[i0], W.S[i1], yLo, yHi, rng, (p) => o.near(p, 2), { yTop: yTop[i0], yBase: yFoot[i0] + 0.9, hMin: KB === K.ASHLAR ? 0.28 : 0.2, hMax: KB === K.ASHLAR ? 0.55 : 0.48, ...(o.blockOpts || {}) });
     }
   }
   // end caps

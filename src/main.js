@@ -74,8 +74,10 @@ async function main() {
   engine.setTod(tod);
   engine.buildEnvironment();
   if (shot?.look) engine.applyLook(shot.look);
+  if (params.nocurves) engine.applyLook({ uCurveMix: 0 });
   if (view?.look) engine.applyLook(view.look);
   if (shot?.ao) Object.assign(engine.pipeline.ao, shot.ao);
+  if (shot?.autoKey || params.autoKey) engine.pipeline.autoKey = Number(params.autoKey || shot.autoKey);
   if (view?.ao) Object.assign(engine.pipeline.ao, view.ao);
   // pre-compile every program in parallel (KHR_parallel_shader_compile) so the first image does not stall
   {

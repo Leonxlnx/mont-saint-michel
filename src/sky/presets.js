@@ -27,8 +27,8 @@ export const CLOUD_SETS = {
   ],
   // R03: broken dark stratocumulus at blue hour + a few higher streaks
   broken: [
-    { h: 1.5, thick: 0.6, cover: 0.46, sigma: 30, scale: 5.5, stretch: 2.2, type: 1, soft: 0.17, warp: 1.2, lmax: 3, bright: 1.0, g: 0.7, oct: 6, covVar: 0.2 },
-    { h: 4.2, thick: 0.4, cover: 0.25, sigma: 5, scale: 9, stretch: 5.5, type: 0, soft: 0.08, warp: 0.6, lmax: 6, bright: 1.0, g: 0.75, oct: 4, covVar: 0.2, axisOff: 10 },
+    { h: 1.5, thick: 0.6, cover: 0.44, sigma: 30, scale: 4.5, stretch: 1.3, type: 1, soft: 0.17, warp: 1.5, lmax: 3, bright: 1.0, g: 0.7, oct: 6, covVar: 0.35 },
+    { h: 3.8, thick: 0.4, cover: 0.16, sigma: 5, scale: 7, stretch: 1.6, type: 1, soft: 0.15, warp: 1.4, lmax: 4, bright: 1.0, g: 0.75, oct: 4, covVar: 0.4, axisOff: 30 },
   ],
   // R04: overcast deck ending some 20 km toward the sun, clear band at the horizon, distant low streaks
   band: [
@@ -37,6 +37,10 @@ export const CLOUD_SETS = {
   // R13: clean twilight sky with a few long fibrous streaks and low dark bands near the sunset horizon
   wisps: [
     { h: 6.0, thick: 0.3, cover: 0.13, sigma: 2.5, scale: 9, stretch: 2.5, type: 0, soft: 0.14, warp: 1.7, lmax: 6, bright: 1.0, g: 0.8, oct: 4, covVar: 0.5 },
+  ],
+  // bright overcast day (street references): thick uniform stratus deck with gentle texture; direct sun ~7 %
+  overcast: [
+    { h: 0.9, thick: 0.8, cover: 1.0, sigma: 14, scale: 3.5, stretch: 1.6, type: 0, soft: 0.45, warp: 1.2, lmax: 6, bright: 1.7, g: 0.75, oct: 7, covVar: 0.0, sunScale: 0.07, expo: 1.45 },
   ],
   // daylight: fair-weather cumulus + cirrus
   fair: [
@@ -56,13 +60,16 @@ export const SHOT_SKY = {
   S04: { clouds: 'band', cloudDir: 60, cloudSeed: 2, haze: 0.6 },
   S05: { clouds: 'wisps', cloudSeed: 5 },
   S11: { clouds: 'clear' },
-  S06: { clouds: 'clear' }, S07: { clouds: 'fair' }, S08: { clouds: 'fair' }, S09: { clouds: 'fair' }, S10: { clouds: 'fair', cloudCover: 0.15 },
+  S06: { clouds: 'clear' }, S07: { clouds: 'overcast' }, S08: { clouds: 'overcast' }, S09: { clouds: 'overcast' }, S10: { clouds: 'overcast' },
   S12: { clouds: 'clear' },
   S13: { clouds: 'wisps', cloudDir: 20, cloudSeed: 4 },
   F10: { clouds: 'broken', cloudCover: 0.4, cloudSeed: 9 },
 };
 
 export function defaultHaze(sunEl) { return sunEl > 8 ? 0.25 : sunEl > 2 ? 0.9 : sunEl > -4 ? 1.5 : 1.1; }
+// id-prefix defaults (street / walk shots are bright overcast days)
+export const SHOT_PREFIX_SKY = { V: { clouds: 'overcast' }, G: { clouds: 'overcast' } };
+export function shotSky(id) { return (id && (SHOT_SKY[id] || SHOT_PREFIX_SKY[id[0]])) || {}; }
 export function defaultClouds(sunEl) {
   if (sunEl > 10) return 'fair';
   if (sunEl > -4.5) return 'streaks';

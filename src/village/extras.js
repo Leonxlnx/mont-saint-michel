@@ -221,18 +221,24 @@ export function lanterns(ctx, B, list) {
     const det = ctx.detail(L.x, L.y, L.z);
     const n = [L.o[0], 0, L.o[1]], d = [L.dir[0], 0, L.dir[1]];
     const wall = [L.x + n[0] * L.off, L.y, L.z + n[2] * L.off];
-    const arm = 0.55;
+    const arm = 0.75;
     const c = [wall[0] + n[0] * arm, L.y - 0.1, wall[2] + n[2] * arm];
     // bracket
     metal.beam(v3.add(wall, [0, 0.2, 0]), v3.add(c, [0, 0.25, 0]), UP, 0.02, 0.03, IRON);
     metal.beam(v3.add(wall, [0, -0.25, 0]), v3.add(c, [0, 0.2, 0]), UP, 0.015, 0.015, IRON);
     metal.box(v3.add(wall, [0, 0, 0]), d, UP, n, 0.06, 0.18, 0.012, IRON);
+    if (det > 0.3) { // wrought-iron scroll in the bracket + collar where the lantern hangs
+      let prev = null; const sc0 = v3.add(wall, v3.add(v3.mul(n, arm * 0.45), [0, 0.02, 0]));
+      for (let k = 0; k <= 16; k++) { const t = k / 16 * Math.PI * 2.2; const rr = 0.13 * (1 - k / 20); const pt = v3.add(sc0, v3.add(v3.mul(n, Math.cos(t) * rr), [0, Math.sin(t) * rr, 0])); if (prev) metal.beam(prev, pt, d, 0.012, 0.012, IRON); prev = pt; }
+      metal.cylinder(v3.add(c, [0, 0.16, 0]), v3.add(c, [0, 0.26, 0]), 0.012, 6, IRON);
+      metal.cylinder(v3.add(c, [0, 0.24, 0]), v3.add(c, [0, 0.27, 0]), 0.035, 10, IRON);
+    }
     // lantern body: tapered square, glass panes + frame
-    const hb = 0.11, ht = 0.17, h = 0.42;
+    const hb = 0.14, ht = 0.21, h = 0.52;
     const y0 = c[1] - h, y1 = c[1];
     const cnr = (s, t, hh, y) => [c[0] + d[0] * s * hh + n[0] * t * hh, y, c[2] + d[2] * s * hh + n[2] * t * hh];
     const sides = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-    const lc = v3.mul(srgb(255, 170, 90), rng.range(1400, 2400)); // cd/m2 (frosted glass)
+    const lc0 = v3.mul(srgb(255, 150, 62), rng.range(900, 1500)); const lc = v3.mul(lc0, 0.45); // cd/m2 (frosted glass)
     for (let i = 0; i < 4; i++) {
       const [s0, t0] = sides[i], [s1, t1] = sides[(i + 1) % 4];
       const p0 = cnr(s0, t0, hb, y0), p1 = cnr(s1, t1, hb, y0), p2 = cnr(s1, t1, ht, y1), p3 = cnr(s0, t0, ht, y1);
@@ -240,7 +246,7 @@ export function lanterns(ctx, B, list) {
       const nn = v3.norm(v3.cross(v3.sub(p1, p0), v3.sub(p3, p0)));
       const out2 = v3.dot(nn, v3.sub(p0, [c[0], p0[1], c[2]])) > 0;
       if (out2) glass.quad(p0, p1, p2, p3, lc, null); else glass.quad(p1, p0, p3, p2, lc, null);
-      if (det > 0.2) metal.beam(p0, p3, UP, 0.014, 0.014, IRON);
+      if (det > 0.2) { metal.beam(p0, p3, UP, 0.024, 0.024, IRON); metal.beam(v3.lerp(p0, p1, 0.5), v3.lerp(p3, p2, 0.5), UP, 0.01, 0.01, IRON); metal.beam(v3.lerp(p0, p3, 0.5), v3.lerp(p1, p2, 0.5), UP, 0.01, 0.01, IRON); }
     }
     if (det > 0.2) {
       for (let i = 0; i < 4; i++) { const [s0, t0] = sides[i], [s1, t1] = sides[(i + 1) % 4]; metal.beam(cnr(s0, t0, hb, y0), cnr(s1, t1, hb, y0), UP, 0.015, 0.015, IRON); metal.beam(cnr(s0, t0, ht, y1), cnr(s1, t1, ht, y1), UP, 0.015, 0.015, IRON); }
@@ -250,7 +256,8 @@ export function lanterns(ctx, B, list) {
     for (let i = 0; i < 4; i++) { const [s0, t0] = sides[i], [s1, t1] = sides[(i + 1) % 4]; const p0 = cnr(s0, t0, ht + 0.03, y1), p1 = cnr(s1, t1, ht + 0.03, y1); const nn = v3.norm(v3.cross(v3.sub(p1, p0), v3.sub(apex, p0))); if (nn[1] > 0) metal.triangle(p0, p1, apex, IRON); else metal.triangle(p1, p0, apex, IRON); }
     metal.cylinder(apex, v3.add(apex, [0, 0.08, 0]), 0.015, 6, IRON);
     metal.cylinder([c[0], y0 - 0.06, c[2]], [c[0], y0, c[2]], [0.03, hb], 8, IRON);
-    out.push({ p: [c[0], y0 + h * 0.5, c[2]], c: lc });
+    glass.cylinder([c[0], y0 + h * 0.3, c[2]], [c[0], y0 + h * 0.72, c[2]], [0.035, 0.03], 8, v3.mul(lc0, 2.2), true); // bright lamp inside the frosted panes
+    out.push({ p: [c[0], y0 + h * 0.5, c[2]], c: lc0 });
   }
   return out;
 }

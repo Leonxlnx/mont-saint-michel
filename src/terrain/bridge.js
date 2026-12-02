@@ -50,8 +50,8 @@ export function buildBridge(ctx, hf) {
   strip(geos.wood, -0.3 - W_WOOD + OFF_WOOD, -0.3, 0.05, 0.05, true);
   // fascias (outer edges) and underside
   const eL = -0.3 - W_WOOD + OFF_WOOD, eR = W_ROAD - 0.3;
-  strip(geos.fascia, eR, eR, 0.1, -0.75, true);
-  strip(geos.fascia, eL, eL, 0.15, -0.75, false);
+  strip(geos.fascia, eR, eR, 0.1, -0.5, true);
+  strip(geos.fascia, eL, eL, 0.15, -0.5, false);
   strip(geos.steel, eL, eR, -0.75, -0.75, false);
   // cross girders every 6 m, pile line every 12 m
   const box = new THREE.BoxGeometry(1, 1, 1);
@@ -68,12 +68,16 @@ export function buildBridge(ctx, hf) {
     const y = deckY(s); const mid = (eL + eR) / 2, wid = eR - eL;
     const cx = x + nx * mid, cz = z + nz * mid;
     const g1 = box.clone(); tmp.position.set(cx, y - 0.95, cz); tmp.rotation.set(0, Math.atan2(nx, nz), 0); tmp.scale.set(wid - 0.4, 0.42, 0.35); tmp.updateMatrix(); g1.applyMatrix4(tmp.matrix); geos.steel.push(g1);
-    if (si % 2 === 0) {
-      const gy = hf.at(cx, cz);
-      const hgt = y - 1.15 - (gy - 1.5);
-      const g2 = cyl.clone(); tmp.position.set(cx, gy - 1.5 + hgt / 2, cz); tmp.rotation.set(0, 0, 0); tmp.scale.set(1, hgt, 1); tmp.updateMatrix(); g2.applyMatrix4(tmp.matrix); geos.steel.push(g2);
+    if (si % 4 === 0) {
+      // pier: a pair of round steel piles under a cross-head (every ~24 m)
+      for (const po of [-2.3, 2.3]) {
+        const px2 = cx + nx * po, pz2 = cz + nz * po;
+        const gy = hf.at(px2, pz2);
+        const hgt = y - 1.15 - (gy - 1.5);
+        const g2 = cyl.clone(); tmp.position.set(px2, gy - 1.5 + hgt / 2, pz2); tmp.rotation.set(0, 0, 0); tmp.scale.set(1.3, hgt, 1.3); tmp.updateMatrix(); g2.applyMatrix4(tmp.matrix); geos.steel.push(g2);
+      }
       // pile head plate
-      const g3 = box.clone(); tmp.position.set(cx, y - 1.2, cz); tmp.rotation.set(0, Math.atan2(nx, nz), 0); tmp.scale.set(1.6, 0.18, 0.8); tmp.updateMatrix(); g3.applyMatrix4(tmp.matrix); geos.steel.push(g3);
+      const g3 = box.clone(); tmp.position.set(cx, y - 1.2, cz); tmp.rotation.set(0, Math.atan2(nx, nz), 0); tmp.scale.set(6.4, 0.5, 0.9); tmp.updateMatrix(); g3.applyMatrix4(tmp.matrix); geos.steel.push(g3);
     }
     // longitudinal girders segments
     for (const o of [eL + 1.2, mid, eR - 1.2]) {
@@ -89,10 +93,10 @@ export function buildBridge(ctx, hf) {
   for (const e of [eL + 0.08, eR - 0.08]) { strip(geos.steel, e - 0.04, e + 0.04, 1.15, 1.15, true); strip(geos.steel, e - 0.03, e + 0.03, 0.55, 0.55, true); }
   void mats;
   const sRGB = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
-  const mRoad = new THREE.MeshStandardMaterial({ color: sRGB(0.34, 0.33, 0.31), roughness: 0.85 });
-  const mWood = new THREE.MeshStandardMaterial({ color: sRGB(0.47, 0.41, 0.34), roughness: 0.8 });
-  const mSteel = new THREE.MeshStandardMaterial({ color: sRGB(0.58, 0.58, 0.56), roughness: 0.45, metalness: 0.2, side: THREE.DoubleSide });
-  const mFascia = new THREE.MeshStandardMaterial({ color: sRGB(0.66, 0.65, 0.62), roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide });
+  const mRoad = new THREE.MeshStandardMaterial({ color: sRGB(0.50, 0.49, 0.46), roughness: 0.85 });
+  const mWood = new THREE.MeshStandardMaterial({ color: sRGB(0.56, 0.50, 0.42), roughness: 0.8 });
+  const mSteel = new THREE.MeshStandardMaterial({ color: sRGB(0.36, 0.36, 0.35), roughness: 0.45, metalness: 0.2, side: THREE.DoubleSide });
+  const mFascia = new THREE.MeshStandardMaterial({ color: sRGB(0.30, 0.30, 0.29), roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide }); // dark weathering-steel edge beam
   // boards: stripe the boardwalk with a cheap procedural plank pattern
   mWood.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBW;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvBW = (modelMatrix * vec4(transformed, 1.0)).xyz;');

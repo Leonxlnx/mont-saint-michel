@@ -94,15 +94,15 @@ float cfbm(vec2 p, int oct) {
   return s;
 }
 
-float cloudNoise(vec2 q, float type) {
+float cloudNoise(vec2 q, float type, int lod) {
   if (type < 0.5) {
-    return cfbm(q, 6) * 0.95 + 0.5;
+    return cfbm(q, 6 - lod) * 0.95 + 0.5;
   } else if (type < 1.5) {
     float cells = 1.0;
     for (int i = 0; i < 2 * uOne; i++) { vec3 w = cworley(i == 0 ? q : q * 2.37 + 5.1); cells -= w.x * (i == 0 ? 0.72 : 0.28); }
-    return cells * 0.95 + cfbm(q * 1.9 + 3.3, 5) * 0.45 - 0.08;
+    return cells * 0.95 + cfbm(q * 1.9 + 3.3, 5 - lod) * 0.45 - 0.08;
   } else {
-    float n = 1.0 - abs(cfbm(q, 6) * 1.3);
+    float n = 1.0 - abs(cfbm(q, 6 - lod) * 1.3);
     return n * n * 0.95 + cfbm(q * 3.1 + 7.0, 3) * 0.15;
   }
 }
@@ -113,7 +113,9 @@ float cloudDensity(int k, vec2 p) {
   q.x /= B.y;
   q += B.w * vec2(17.13, 7.31);
   if (C.z > 0.0) { q += C.z * vec2(cfbm(q * 0.23 + 1.7, 3), cfbm(q * 0.23 + 9.2, 3)); q += C.z * 0.35 * vec2(cfbm(q * 0.9 + 4.4, 2), cfbm(q * 0.9 + 2.1, 2)); }
-  float n = cloudNoise(q, C.x);
+  float dist = length(p);
+  int lod = int(clamp(dist / (B.x * 4.0), 0.0, 3.0));
+  float n = cloudNoise(q, C.x, lod);
   float cov = A.z;
   if (E.w > 0.0) cov += E.w * cfbm(p / (B.x * 4.0) + B.w * 3.7, 3);
   if (D.x > 0.0) {
@@ -123,7 +125,7 @@ float cloudDensity(int k, vec2 p) {
   if (D.w > 0.0) cov *= smoothstep(D.z, D.w, length(p));
   cov = clamp(cov, 0.0, 1.0);
   float th = 1.0 - cov;
-  float soft = C.y;
+  float soft = C.y + dist / (B.x * 25.0);
   float rho = smoothstep(th - soft, th + soft, n);
   return rho * (0.45 + 0.55 * smoothstep(th, th + 0.35, n));
 }
@@ -179,6 +181,8 @@ vec4 shadeLayer(int k, vec3 P, vec3 d) {
   float R = tp / (2.0 + tp);
   float altF = mix(1.0, exp(-A.x / 8.0), 0.45);
   vec3 Lamb = R * mix(uLHor, uLGround + 0.25 * uLUp, 0.85) * 0.6 + max(1.0 - R - alpha, 0.0) * uLUp * altF * 0.9;
+  float rim = 4.0 * alpha * (1.0 - alpha);
+  Lamb += rim * mix(uLHor, uLUp, 0.5) * 0.35;
   return vec4((Lsun + Lamb) * E.x, alpha);
 }
 

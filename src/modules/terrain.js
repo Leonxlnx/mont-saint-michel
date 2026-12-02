@@ -10,6 +10,7 @@ import { buildGroyne } from '../terrain/groyne.js';
 import { buildBridge } from '../terrain/bridge.js';
 import { buildFarLights } from '../terrain/farlights.js';
 import { buildMarshGrass } from '../terrain/grass.js';
+import { buildPebbles } from '../terrain/pebbles.js';
 import { getMirror } from '../water/mirror.js';
 import { waterLevels } from '../water/levels.js';
 import { Noise } from '../core/noise.js';
@@ -88,10 +89,19 @@ export async function build(ctx) {
   } catch (e) { console.warn('[terrain] street corridors unavailable:', e.message); }
   smoothIsland(hf, site);
   const tH = performance.now();
-  if (ctx.params?.tdebug) console.log('[terrain] probe', JSON.stringify([[-60, 430], [-256.5, 704.8], [-1003.7, 1114.7], [0, 1300], [-845.7, 307.8], [450, 779.4], [438.4, 438.4]].map(([x, z]) => [x, z, +hf.at(x, z).toFixed(2), +ctx.site.surfaceAt(x, z).toFixed(2), +hf.islandWeight(x, z).toFixed(2)])));
+  if (ctx.params?.tdebug) console.log('[terrain] probe', JSON.stringify((ctx.params.tprobe ? JSON.parse(ctx.params.tprobe) : []).map(([x, z]) => [x, z, +hf.at(x, z).toFixed(2), +ctx.site.surfaceAt(x, z).toFixed(2), +hf.islandWeight(x, z).toFixed(2)])));
   const htex = heightTextures(hf);
   const bayTex = bayTexture(site);
   const cls = classTexture(site, hf);
+  // salt-marsh pools (pannes): CPU mask shared by the shader (water film) and the grass (no tussocks in pools)
+  const pn = new Noise(5150);
+  const poolThr = ctx.params?.shot === 'F07' ? 0.02 : 0.15; // F07: more pans between the tussocks (target)
+  hf.poolAt = (x, z) => { const m = pn.fbm2(x * 0.04, z * 0.04, 3) + 0.25 * pn.fbm2(x * 0.18 + 7, z * 0.18, 2); return Math.min(1, Math.max(0, (m - poolThr) / 0.06)); };
+  const poolTex = (() => {
+    const I = hf.I, W = Math.floor((I.x1 - I.x0)), H = Math.floor((I.z1 - I.z0)); const d = new Uint8Array(W * H);
+    for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) d[r * W + c] = Math.round(255 * hf.poolAt(I.x0 + c + 0.5, I.z0 + r + 0.5));
+    const t = new THREE.DataTexture(d, W, H, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+  })();
   const gU = groundUniforms(hf, htex, bayTex, site);
   const mirror = getMirror(ctx);
   mirror.level = levels.sea;
@@ -110,8 +120,8 @@ export async function build(ctx) {
     return (mr + lump) * Math.min(1, (0.6 - cell) / 0.3);
   };
   const tex = bakeTerrainTextures(ctx.renderer);
-  const mat = makeTerrainMaterial(ctx, { ground: gU, cls: cls.tex, clsRect: cls.rect, tex, mirror, levels });
-  const T = buildTerrainMesh(ctx, hf, { micro, k: ctx.quality === 'final' ? 0.011 : 0.013 });
+  const mat = makeTerrainMaterial(ctx, { ground: gU, cls: cls.tex, clsRect: cls.rect, poolTex, tex, mirror, levels });
+  const T = buildTerrainMesh(ctx, hf, { micro, k: (ctx.quality === 'final' ? 0.011 : 0.013) * (ctx.focus.length > 3 ? 1.2 : 1) });
   const group = new THREE.Group(); group.name = 'terrain';
   for (const p of T.parts) {
     const m = new THREE.Mesh(p.geometry, mat);
@@ -123,6 +133,8 @@ export async function build(ctx) {
 
   const gr = buildGroyne(ctx, hf, levels);
   if (gr) { ctx.add(gr.group, { shadows: true, receive: true }); ctx.stats.groyne_blocks = gr.count; ctx.stats.groyne_tris = gr.tris; }
+  const pb = buildPebbles(ctx, hf, levels);
+  if (pb) { ctx.add(pb.group, { shadows: false, receive: true }); ctx.stats.pebbles = pb.count; }
   const br = buildBridge(ctx, hf);
   if (br) { ctx.add(br.group, { shadows: true, receive: true }); ctx.stats.bridge_tris = br.tris; }
   const gs = buildMarshGrass(ctx, hf, levels);

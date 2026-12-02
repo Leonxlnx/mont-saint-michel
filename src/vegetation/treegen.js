@@ -172,7 +172,7 @@ export function buildTemplate(rng, sp, skel, lod, opts = {}) {
   const tips = branches.filter((br) => br.depth === cd).map((br) => br.pts[br.pts.length - 1]);
   if (!tips.length) tips.push(C.clone());
   const rc = 0.24 * (Rh + Rv) * 0.5;
-  const tipShade = tips.map(() => 0.5 + 0.5 * rng.next());
+  const tipShade = tips.map(() => 0.3 + 0.7 * rng.next());
   for (let k = 0; k < nClump; k++) {
     const ti = Math.floor(rng.next() * tips.length); const t = tips[ti];
     const o = t.clone().sub(C); o.y *= 0.7; o.normalize();

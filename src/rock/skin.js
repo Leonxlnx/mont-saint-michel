@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { Noise } from '../core/noise.js';
 import { blur } from './fields.js';
+import { abbeyIsInside } from '../abbey/footprint.js';
 
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 function hash3(a, b, c) {
@@ -90,6 +91,8 @@ export function rockFields(ctx, F) {
     if (!F.bareRock[k]) r *= 1 - sstep(0.005, 0.03, cwb[k]);
     // low foot (sand, quays, outside the ramparts): rock only where OSM maps bare rock
     if (F.G[k] < 9 && !F.bareRock[k]) r *= sstep(7.0, 9.0, F.G[k]) * 0.3;
+    // lead: keep the rock skin off the abbey's walls and terraces
+    if (abbeyIsInside(F.x0 + (k % W) * F.px, F.z0 + Math.floor(k / W) * F.px, 2)) r = 0;
     m0[k] = r;
   }
   const mask = blur(m0, W, H, 2, 1);
@@ -125,10 +128,10 @@ export function makeRockSDF(F, rf) {
     const az = az0 + reg * 0.5, ca = Math.cos(az), sa = Math.sin(az);
     const u = wx * ca + wz * sa, v = -wx * sa + wz * ca;
     // rounded masses, elongated along the joint azimuth, slightly tabular; size varies by region
-    const MS = 6.5 + 3.0 * reg;
+    const MS = 9.0 + 4.0 * reg;
     const [f1, f2, mid] = cell3(u / (MS * 1.25), wy / (MS * 0.8), v / MS);
     const edge = f2 - f1; // 0 on the boundary between masses (deep weathered joints)
-    let d = (0.55 + 0.9 * mid) * Math.sqrt(Math.min(1, edge / 0.55)) * 1.25;
+    let d = (0.45 + 1.1 * mid) * Math.sqrt(Math.min(1, edge / 0.55)) * 1.7;
     const crevM = 1 - sstep(0.0, 0.08, edge);
     // secondary blocky jointing inside each mass: irregular spacing, many joints closed
     const SU = (3.0 + 2.0 * mid), SV = (3.8 + 1.6 * hash3(Math.floor(u / 9), 3, 1)), SW = 2.0 + 2.5 * hash3(1, Math.floor(v / 7), 9);
@@ -157,7 +160,7 @@ export function makeRockSDF(F, rf) {
     const base = (y - R) * nyv;
     let off = -0.8 + 1.05 * sstep(0.04, 0.45, m);
     st.crev = 0;
-    if (m > 0.03 && base - off < 3.4 && base - off > -1.6) {
+    if (m > 0.03 && base - off < 4.2 && base - off > -1.8) {
       const s = S(rf.slope, x, z);
       const amp = (0.5 + 0.55 * sstep(25, 60, s)) * sstep(0.12, 0.6, m);
       off += disp(x, y, z, c) * amp;
@@ -192,7 +195,7 @@ export function buildSkin(ctx, F, { tile = 16 } = {}) {
     let Y0 = Infinity, Y1 = -Infinity;
     for (let k = 0; k < nc; k++) for (let i = 0; i < nc; i++) {
       const x = xa + i * c, z = za + k * c, q = k * nc + i;
-      ylo[q] = F.sample(rf.Rmin, x, z) - 3.0; yhi[q] = F.sample(rf.Rmax, x, z) + 3.6;
+      ylo[q] = F.sample(rf.Rmin, x, z) - 3.2; yhi[q] = F.sample(rf.Rmax, x, z) + 4.4;
       cm[q] = F.sample(rf.maskMax, x, z);
       Y0 = Math.min(Y0, ylo[q]); Y1 = Math.max(Y1, yhi[q]);
     }

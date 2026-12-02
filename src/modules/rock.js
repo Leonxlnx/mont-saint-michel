@@ -6,6 +6,7 @@ import { getFields, ensureSun } from '../rock/fields.js';
 import { buildSkin } from '../rock/skin.js';
 import { buildBoulders } from '../rock/boulders.js';
 import { makeRockTextures, makeRockMaterial } from '../rock/rockmat.js';
+import { farRock, trackNight } from '../mount/farlook.js';
 
 export async function build(ctx) {
   const t0 = performance.now();
@@ -13,6 +14,7 @@ export async function build(ctx) {
   const F = getFields(ctx);
   const tex = makeRockTextures(ctx.renderer);
   const skinMat = makeRockMaterial(ctx, tex, { bakedAO: true });
+  trackNight(ctx); farRock(skinMat);
   const geoms = buildSkin(ctx, F);
   const group = new THREE.Group(); group.name = 'rock';
   // merge tiles into a few meshes (keeps draw calls low, still allows coarse frustum culling)
@@ -27,6 +29,7 @@ export async function build(ctx) {
   }
   geoms.forEach((g) => g.dispose());
   const bMat = makeRockMaterial(ctx, tex, { bakedAO: true, instanced: true });
+  farRock(bMat);
   for (const im of buildBoulders(ctx, F, bMat)) { im.name = 'rock-boulders'; group.add(im); }
   ctx.add(group, { shadows: true, receive: true });
   ctx.registry.rock = { fields: F, material: skinMat, textures: tex, skin };

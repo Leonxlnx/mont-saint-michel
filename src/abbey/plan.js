@@ -18,7 +18,8 @@ export function buildPlan(ctx, B, opt) {
   };
   const S = B.stone, T = B.trim, R = B.roof, G = B.glass, L = B.lit, D = B.dark, CU = B.copper, AU = B.gold, PB = B.lead;
   const fine = opt.fine, spireFine = opt.spireFine;
-  const winLit = (p) => (rng.next() < p ? L : G);
+  const litW = () => { const b = 0.5 + rng.next() * 0.9; L.setTint(b, b * (0.88 + 0.16 * rng.next()), b * (0.75 + 0.35 * rng.next())); return L; };
+  const winLit = (p) => (rng.next() < p ? litW() : G);
   const tint = (b, k = 0.06) => { const t = 1 + (rng.next() - 0.5) * 2 * k; b.setTint(t * (1 + (rng.next() - 0.5) * 0.03), t, t * (1 + (rng.next() - 0.5) * 0.04)); b.uvOff = [rng.range(0, 40), rng.range(0, 40)]; };
   const reg = {};
 
@@ -46,8 +47,8 @@ export function buildPlan(ctx, B, opt) {
   for (let i = 0; i < 4; i++) {
     const uc = (bays[i] + bays[i + 1]) / 2;
     for (const sd of [-1, 1]) {
-      windowOn(G, T, F, uc, sd * nV, sd, 1.5, aHigh + 0.6, 3.3, { frame: 0.16 });
-      windowOn(G, T, F, uc, sd < 0 ? aN : aS, sd, 1.4, 82.6, 3.4, { frame: 0.16 }); // aisle windows
+      windowOn(winLit(0.75), T, F, uc, sd * nV, sd, 1.5, aHigh + 0.6, 3.3, { frame: 0.18, frameDepth: 0.25 });
+      windowOn(winLit(0.45), T, F, uc, sd < 0 ? aN : aS, sd, 1.4, 82.6, 3.4, { frame: 0.18, frameDepth: 0.25 }); // aisle windows
     }
   }
   for (const u of bays) for (const sd of [-1, 1]) {
@@ -110,7 +111,7 @@ export function buildPlan(ctx, B, opt) {
       for (const k of [-2.4, 2.4]) windowOn(G, T, FF, uOf(k), vF, sdF, 1.25, 103.8, 3.9, { frame: 0.18 });
       // belfry: three tall openings with colonnettes and archivolts
       for (const k of [-3.5, 0, 3.5]) {
-        windowOn(D, T, FF, uOf(k), vF, sdF, 1.75, 109.3, 5.9, { frame: 0.22, frameDepth: 0.22, glassOff: 0.03 });
+        { const b = (ctx.params?.shot === 'F06' ? 0.12 : 0.45) + rng.next() * 0.3; L.setTint(b, b * 0.95, b * 0.9); } windowOn(L, T, FF, uOf(k), vF, sdF, 1.75, 109.3, 5.9, { frame: 0.22, frameDepth: 0.22, glassOff: 0.03 });
         windowOn(null, T, FF, uOf(k), vF, sdF, 2.25, 109.1, 6.3, { frame: 0.18, frameDepth: 0.38, sill: false, noGlass: true }); // outer order (archivolt)
         for (let y = 110.2; y < 114.6; y += 0.42) box(T, FF, uOf(k) - 0.8, uOf(k) + 0.8, y, y + 0.07, sdF > 0 ? vF + 0.05 : vF - 0.14, sdF > 0 ? vF + 0.14 : vF - 0.05, {}); // abat-sons
         for (const e of [-1.15, 1.15]) {
@@ -126,7 +127,7 @@ export function buildPlan(ctx, B, opt) {
       void Fw;
     }
     // broach roof: square base -> octagon
-    const yb = tTop + 0.2, yt = 131.0, ro = 1.95;
+    const yb = tTop + 0.2, yt = 131.0, ro = 2.6;
     const c = [[tU0 - 0.55, -tV - 0.55], [tU1 + 0.55, -tV - 0.55], [tU1 + 0.55, tV + 0.55], [tU0 - 0.55, tV + 0.55]];
     const uc = (tU0 + tU1) / 2; const oct = []; for (let k = 0; k < 8; k++) { const a = (-112.5 + k * 45) * Math.PI / 180; oct.push([uc + Math.cos(a) * ro, Math.sin(a) * ro]); }
     // oct[0] at -112.5deg (toward -v), ...
@@ -175,14 +176,22 @@ export function buildPlan(ctx, B, opt) {
     const [sx, sz] = F.xz(uc, 0);
     const ROT8 = Math.atan2(F.az, F.ax) + Math.PI / 8;
     reg.spireAxis = [sx, sz];
-    ngon(CU, sx, sz, 8, 2.15, 2.05, yt - 0.3, yt + 0.5, { rot: ROT8, top: true });
-    ngon(AU, sx, sz, 8, 2.2, 2.2, yt + 0.45, yt + 0.62, { rot: ROT8 });
+    const LS = 1.3; // lantern scale (F08 target reads a broad traceried lantern stage)
+    ngon(T, sx, sz, 8, 2.15 * LS, 2.05 * LS, yt - 0.3, yt + 0.5, { rot: ROT8, top: true });
+    ngon(AU, sx, sz, 8, 2.2 * LS, 2.2 * LS, yt + 0.45, yt + 0.62, { rot: ROT8 });
     // openwork lantern: a slender core you see through the arcade, 8 posts, traceried arches, crocketed gablets
-    const lt = 138.0, rP = 1.8;
-    ngon(CU, sx, sz, 8, 0.72, 0.6, yt + 0.5, lt, { rot: ROT8 });
+    const lt = 138.0, rP = 1.8 * LS;
+    ngon(T, sx, sz, 8, 0.72, 0.6, yt + 0.5, lt, { rot: ROT8 });
+    ngon(D, sx, sz, 8, 1.5 * LS, 1.5 * LS, yt + 0.6, lt - 0.2, { rot: ROT8 });                    // dark interior skin behind the openings
+    for (let y = yt + 0.9; y < yt + 4.6; y += 0.3) ngon(T, sx, sz, 8, 1.58 * LS, 1.58 * LS, y, y + 0.07, { rot: ROT8 }); // louvre slats
+    // balustrade ring with quatrefoil eyes between the lantern pinnacles
+    for (let k = 0; k < 8; k++) { const a0 = ROT8 + k * Math.PI / 4, a1 = a0 + Math.PI / 4; const p0 = [sx + Math.cos(a0) * 2.05 * LS, sz + Math.sin(a0) * 2.05 * LS], p1 = [sx + Math.cos(a1) * 2.05 * LS, sz + Math.sin(a1) * 2.05 * LS];
+      const Fb = new Frame(p0[0], p0[1], p1[0] - p0[0], p1[1] - p0[1]); const Wb = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      box(T, Fb, 0, Wb, lt + 0.7, lt + 0.85, -0.08, 0.08, {}); box(T, Fb, 0, Wb, lt + 1.45, lt + 1.6, -0.1, 0.1, {});
+      for (let i = 0; i < 3; i++) ringOn(AU, Fb, (Wb * (i + 0.5)) / 3, lt + 1.15, 0.2, 0.05, 8); }
     for (let k = 0; k < 8; k++) {
       const a = ROT8 + k * Math.PI / 4;
-      ngon(CU, sx + Math.cos(a) * rP, sz + Math.sin(a) * rP, 6, 0.15, 0.13, yt + 0.6, lt, {});
+      ngon(T, sx + Math.cos(a) * rP, sz + Math.sin(a) * rP, 6, 0.3, 0.27, yt + 0.6, lt, {});
       ngon(AU, sx + Math.cos(a) * rP, sz + Math.sin(a) * rP, 6, 0.2, 0.2, yt + 3.2, yt + 3.35, {}); // capitals
     }
     for (let k = 0; k < 8; k++) {
@@ -191,40 +200,62 @@ export function buildPlan(ctx, B, opt) {
       const W = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
       const Fo = new Frame(p0[0], p0[1], p1[0] - p0[0], p1[1] - p0[1]);
       const yS = yt + 3.35, rise = 1.6;
-      archRibbon(CU, Fo, W / 2, W - 0.1, yS, rise, 0.12, 0.16);
-      box(CU, Fo, W / 2 - 0.05, W / 2 + 0.05, yt + 0.6, yS + 0.55, -0.07, 0.07, {});
-      archRibbon(CU, Fo, W / 4 + 0.02, W / 2 - 0.12, yS - 0.1, 0.65, 0.06, 0.12);
-      archRibbon(CU, Fo, (3 * W) / 4 - 0.02, W / 2 - 0.12, yS - 0.1, 0.65, 0.06, 0.12);
+      archRibbon(T, Fo, W / 2, W * 0.72, yS, rise, 0.16, 0.2);
+      for (const [q0, q1] of [[0, W * 0.15], [W * 0.85, W]]) box(T, Fo, q0, q1, yt + 0.6, lt, -0.16, 0.16, {});
+      box(T, Fo, 0, W, yS + rise + 0.05, lt, -0.1, 0.1, {});
+      box(T, Fo, W / 2 - 0.05, W / 2 + 0.05, yt + 0.6, yS + 0.55, -0.07, 0.07, {});
+      archRibbon(T, Fo, W / 2 - W * 0.18, W * 0.34, yS - 0.1, 0.6, 0.06, 0.12);
+      archRibbon(T, Fo, W / 2 + W * 0.18, W * 0.34, yS - 0.1, 0.6, 0.06, 0.12);
       ringOn(AU, Fo, W / 2, yS + 0.95, 0.24, 0.05, 10);
-      box(CU, Fo, 0, W, yt + 0.6, yt + 0.85, -0.12, 0.12, {});
+      box(T, Fo, 0, W, yt + 0.6, yt + 0.85, -0.12, 0.12, {});
       const gy0 = lt - 0.1, gy1 = lt + 1.9;
       const g0 = Fo.p(0.05, gy0, 0), g1 = Fo.p(W - 0.05, gy0, 0), g2 = Fo.p(W / 2, gy1, 0);
-      for (const off of [-0.06, 0.06]) CU.triO(Fo.p(0.05, gy0, off), Fo.p(W - 0.05, gy0, off), Fo.p(W / 2, gy1, off), Fo.dir(0, 0, Math.sign(off)));
+      for (const off of [-0.06, 0.06]) T.triO(Fo.p(0.05, gy0, off), Fo.p(W - 0.05, gy0, off), Fo.p(W / 2, gy1, off), Fo.dir(0, 0, Math.sign(off)));
       const [cx, cz] = [sx, sz];
       for (let i = 1; i <= 3; i++) { const t = i / 4; for (const e of [g0, g1]) { const q = V.add(V.mul(e, 1 - t), V.mul(g2, t)); knob(AU, q, V.norm([q[0] - cx, 0.6, q[2] - cz]), 0.2); } }
-      ngon(AU, ...Fo.xz(W / 2, 0), 6, 0.09, 0.0, gy1 - 0.05, gy1 + 0.75, {});
+      ngon(T, ...Fo.xz(W / 2, 0), 4, 0.12, 0.11, gy1 - 0.6, gy1 + 0.2, {});
+      ngon(AU, ...Fo.xz(W / 2, 0), 4, 0.14, 0.0, gy1 + 0.2, gy1 + 1.6, {});
+      for (let i = 1; i <= 2; i++) for (let j = 0; j < 4; j++) { const b2 = j * Math.PI / 2 + Math.PI / 4; const [cx2, cz2] = Fo.xz(W / 2, 0); knob(AU, [cx2 + Math.cos(b2) * 0.1, gy1 + 0.2 + i * 0.45, cz2 + Math.sin(b2) * 0.1], V.norm([Math.cos(b2), 0.8, Math.sin(b2)]), 0.11); }
       knob(AU, Fo.p(W / 2, gy1 + 0.2, 0), [0, 1, 0], 0.16);
     }
-    ngon(CU, sx, sz, 8, 2.1, 1.9, lt, lt + 0.7, { rot: ROT8, top: true });
-    ngon(AU, sx, sz, 8, 2.15, 2.15, lt + 0.55, lt + 0.72, { rot: ROT8 });
+    ngon(T, sx, sz, 8, 2.1 * LS, 1.9 * LS, lt, lt + 0.7, { rot: ROT8, top: true });
+    ngon(AU, sx, sz, 8, 2.15 * LS, 2.15 * LS, lt + 0.55, lt + 0.72, { rot: ROT8 });
     for (let k = 0; k < 8; k++) {
-      const a = ROT8 + k * Math.PI / 4; const x = sx + Math.cos(a) * 2.15, z = sz + Math.sin(a) * 2.15;
-      ngon(CU, x, z, 4, 0.2, 0.18, yt + 0.3, 139.2, { rot: a });
-      ngon(AU, x, z, 4, 0.22, 0.0, 139.2, 141.6, { rot: a });
-      for (let i = 0; i < 3; i++) { const y = 139.5 + i * 0.6, r = 0.18 * (1 - (i + 0.5) / 4); for (let j = 0; j < 4; j++) { const b2 = a + Math.PI / 4 + j * Math.PI / 2; knob(AU, [x + Math.cos(b2) * r, y, z + Math.sin(b2) * r], V.norm([Math.cos(b2), 0.5, Math.sin(b2)]), 0.13); } }
+      const a = ROT8 + k * Math.PI / 4; const x = sx + Math.cos(a) * 2.15 * LS, z = sz + Math.sin(a) * 2.15 * LS;
+      ngon(T, x, z, 4, 0.3, 0.26, yt + 0.3, 140.0, { rot: a });
+      ngon(AU, x, z, 4, 0.26, 0.26, 140.0, 140.25, { rot: a });
+      ngon(T, x, z, 4, 0.3, 0.0, 140.25, 143.6, { rot: a });
+      knob(AU, [x, 143.35, z], [0, 1, 0], 0.18);
+      for (let i = 0; i < 3; i++) { const y = 140.5 + i * 0.85, r = 0.28 * (1 - (i + 0.5) / 4); for (let j = 0; j < 4; j++) { const b2 = a + Math.PI / 4 + j * Math.PI / 2; knob(AU, [x + Math.cos(b2) * r, y, z + Math.sin(b2) * r], V.norm([Math.cos(b2), 0.5, Math.sin(b2)]), 0.13); } }
       if (k % 2 === 1) {
-        const g0 = [x, yt + 0.2, z], g1 = [sx + Math.cos(a) * 3.9, yt + 0.6, sz + Math.sin(a) * 3.9];
+        const g0 = [x, yt + 0.2, z], g1 = [sx + Math.cos(a) * 4.6, yt + 0.6, sz + Math.sin(a) * 4.6];
         limbTo(CU, g0, g1, 0.2, 0.11, 6); knob(CU, g1, V.norm([Math.cos(a), -0.3, Math.sin(a)]), 0.2);
       }
     }
     const n0 = 138.7, n1 = 160.0;
-    const rad = (y) => { const t = (y - n0) / (n1 - n0); return 1.3 * (1 - t) + 0.1 * t - 0.12 * Math.sin(Math.PI * t); };
+    const rad = (y) => { const t = (y - n0) / (n1 - n0); return 1.72 * (1 - t) + 0.12 * t - 0.1 * Math.sin(Math.PI * t); };
+    for (let k = 0; k < 8; k++) {
+      const a0 = ROT8 + k * Math.PI / 4, a1 = a0 + Math.PI / 4; const r0 = 1.76;
+      const p0 = [sx + Math.cos(a0) * r0, sz + Math.sin(a0) * r0], p1 = [sx + Math.cos(a1) * r0, sz + Math.sin(a1) * r0];
+      const Fn = new Frame(p0[0], p0[1], p1[0] - p0[0], p1[1] - p0[1]); const Wn = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      for (const off of [-0.05, 0.05]) CU.triO(Fn.p(0, n0 + 0.1, off - 0.12), Fn.p(Wn, n0 + 0.1, off - 0.12), Fn.p(Wn / 2, n0 + 2.0, off - 0.12), Fn.dir(0, 0, Math.sign(off)));
+      knob(AU, Fn.p(Wn / 2, n0 + 2.05, -0.12), V.norm([Fn.dir(0, 0, -1)[0], 1.2, Fn.dir(0, 0, -1)[2]]), 0.16);
+      // niches: pointed arch ribbons stacked up the face, shrinking with the taper
+      for (let j = 0; j < 7; j++) {
+        const y = n0 + 2.6 + j * 2.45; const t = (y - n0) / (n1 - n0); const rr = rad(y) + 0.02;
+        const q0 = [sx + Math.cos(a0) * rr, sz + Math.sin(a0) * rr], q1 = [sx + Math.cos(a1) * rr, sz + Math.sin(a1) * rr];
+        const Fq = new Frame(q0[0], q0[1], q1[0] - q0[0], q1[1] - q0[1]); const Wq = Math.hypot(q1[0] - q0[0], q1[1] - q0[1]);
+        archRibbon(AU, Fq, Wq / 2, Wq * 0.62, y, 0.9, 0.05, 0.06);
+        box(AU, Fq, Wq / 2 - 0.03, Wq / 2 + 0.03, y - 1.2, y + 0.4, -0.05, 0.03, {});
+        for (const sd of [-1, 1]) box(AU, Fq, Wq / 2 + sd * Wq * 0.31 - 0.025, Wq / 2 + sd * Wq * 0.31 + 0.025, y - 1.3, y, -0.05, 0.03, {});
+      }
+    }
     const segs = 12;
     for (let i = 0; i < segs; i++) { const y0 = n0 + ((n1 - n0) * i) / segs, y1 = n0 + ((n1 - n0) * (i + 1)) / segs; ngon(CU, sx, sz, 8, rad(y0), rad(y1), y0, y1, { rot: ROT8 }); }
-    for (const y of [142.6, 147.6, 153.4]) { ngon(AU, sx, sz, 8, rad(y) + 0.04, rad(y) + 0.11, y, y + 0.12, { rot: ROT8 }); ngon(AU, sx, sz, 8, rad(y) + 0.11, rad(y) + 0.11, y + 0.12, y + 0.3, { rot: ROT8 }); ngon(AU, sx, sz, 8, rad(y) + 0.11, rad(y + 0.42) + 0.03, y + 0.3, y + 0.42, { rot: ROT8 }); }
+    for (const y of [147.6, 153.4]) { ngon(AU, sx, sz, 8, rad(y) + 0.03, rad(y) + 0.07, y, y + 0.08, { rot: ROT8 }); ngon(AU, sx, sz, 8, rad(y) + 0.07, rad(y + 0.2) + 0.02, y + 0.08, y + 0.2, { rot: ROT8 }); }
     for (let y = n0 + 0.7; y < n1 - 0.5; y += 0.85) for (let k = 0; k < 8; k++) {
       const a = ROT8 + k * Math.PI / 4; const r = rad(y);
-      knob(AU, [sx + Math.cos(a) * r, y, sz + Math.sin(a) * r], V.norm([Math.cos(a), 0.55, Math.sin(a)]), 0.24 * (0.55 + 0.45 * (1 - (y - n0) / (n1 - n0))));
+      knob(AU, [sx + Math.cos(a) * r, y, sz + Math.sin(a) * r], V.norm([Math.cos(a), 0.7, Math.sin(a)]), 0.3 * (0.55 + 0.45 * (1 - (y - n0) / (n1 - n0))));
     }
     ngon(AU, sx, sz, 8, 0.12, 0.3, n1 - 0.2, n1 - 0.05, { rot: ROT8, top: true });
     // statue of Saint Michael (gilded): robe, torso, head, wings, raised sword, dragon at the feet
@@ -250,13 +281,14 @@ export function buildPlan(ctx, B, opt) {
     gableRoof(R, S, F, tu0, tu1, v0, v1 + (sd < 0 ? 0 : 0), tE + 0.25, tR, { axis: 'v', over: 0.25, overEnd: 0.1, noGable0: sd > 0, noGable1: sd < 0 });
     box(PB, F, -0.16 + (tu0 + tu1) / 2, 0.16 + (tu0 + tu1) / 2, tR - 0.05, tR + 0.2, v0, v1);
     const vEnd = sd < 0 ? v0 : v1;
+    for (const y of [89.2]) { box(T, F, tu0 - 0.22, tu1 + 0.22, y, y + 0.3, v0 - (sd < 0 ? 0.22 : 0), v1 + (sd > 0 ? 0.22 : 0), {}); }
     // corner buttresses with pinnacles
     for (const u of [tu0, tu1]) {
       box(S, F, u - 0.8, u + 0.8, footMin(F, u - 1, u + 1, vEnd - 2, vEnd + 2), tE + 0.6, vEnd - (sd < 0 ? 1.4 : 0), vEnd + (sd > 0 ? 1.4 : 0), {});
       pinnacle(T, F, u, vEnd + sd * 0.7, 0.45, tE + 0.6, tE + 2.4, tE + 5.2, { gableW: 0.6, crockets: fine ? 4 : 0, CB: T });
     }
     // gable end: big window (north: tall traceried, south: rose) + balustrade
-    if (sd < 0) windowOn(G, T, F, (tu0 + tu1) / 2, vEnd, -1, 3.4, 84.8, 7.6, { pointed: 1, frame: 0.3, mullions: 3 });
+    if (sd < 0) { L.setTint(0.55, 0.5, 0.45); windowOn(L, T, F, (tu0 + tu1) / 2, vEnd, -1, 3.4, 84.8, 7.6, { pointed: 1, frame: 0.3, frameDepth: 0.35, mullions: 3 }); }
     else { ngonOnWall(G, T, F, (tu0 + tu1) / 2, vEnd + 0.03, 91.2, 1.75, 20, 1); for (const k of [-1.1, 1.1]) windowOn(G, T, F, (tu0 + tu1) / 2 + k, vEnd, 1, 1.2, 84.0, 4.6, { frame: 0.18 }); }
     for (const u of [tu0, tu1]) balustrade(T, F.sub(u, v0, -90), 0, v1 - v0, 0, tE + 0.05, 0.95, 0.24, fine);
     // side windows of the transept arms
@@ -293,7 +325,21 @@ export function buildPlan(ctx, B, opt) {
       balustrade(T, Fe, 0, len, sdOut * 0.05, cE, 1.0, 0.24, fine, 0.5);
       // clerestory windows: one per edge (straight part split in 3 bays)
       const nW = len > 10 ? 3 : 1;
-      for (let w = 0; w < nW; w++) windowOn(G, T, Fe, (len * (w + 0.5)) / nW, 0, sdOut, 2.3, 95.6, 7.6, { pointed: 1, frame: 0.2, mullions: 3, frameDepth: 0.1 });
+      for (let w = 0; w < nW; w++) windowOn(ctx.params?.shot === 'F06' ? (rng.next() < 0.6 ? (L.setTint(...(() => { const b = 0.3 + rng.next() * 0.2; return [b, b * 1.15, b * 1.3]; })()), L) : G) : ((q) => { if (q === L) L.setTint(...L.tint.map((x) => x * 0.6)); return q; })(winLit(0.85)), T, Fe, (len * (w + 0.5)) / nW, 0, sdOut, Math.min(2.9, len / nW - 0.9), 95.0, 8.4, { pointed: 1, frame: 0.22, mullions: 3, frameDepth: 0.25 });
+      // Flamboyant gablets (wimpergs) over the clerestory windows, piercing the balustrade, crocketed, with a finial
+      for (let w = 0; w < nW; w++) {
+        const uc = (len * (w + 0.5)) / nW, hw = Math.min(2.9, len / nW - 0.9) / 2 + 0.35, vo = sdOut * 0.32;
+        const yb = cE - 1.6, ya = cE + 2.6;
+        const pL = Fe.p(uc - hw, yb, vo), pR = Fe.p(uc + hw, yb, vo), pA = Fe.p(uc, ya, vo);
+        T.triO(pL, pR, pA, Fe.dir(0, 0, sdOut));
+        for (const sg of [-1, 1]) { // raking copings
+          const a = Fe.p(uc + sg * hw, yb, vo + sdOut * 0.12), b = Fe.p(uc, ya, vo + sdOut * 0.12), a2 = Fe.p(uc + sg * hw, yb + 0.28, vo + sdOut * 0.12), b2 = Fe.p(uc, ya + 0.28, vo + sdOut * 0.12);
+          T.quad(a, b, b2, a2, Fe.dir(0, 0, sdOut));
+          for (let k = 1; k <= 3; k++) { const t = k / 4; const q = Fe.p(uc + sg * hw * (1 - t), yb + (ya - yb) * t + 0.3, vo + sdOut * 0.14);
+            T.triO(q, V.add(q, [0, 0.34, 0]), V.add(q, Fe.dir(sg * 0.22, 0.1, 0)), Fe.dir(0, 0, sdOut)); } // crockets
+        }
+        pinnacle(T, Fe, uc, vo, 0.1, ya, ya + 0.3, ya + 1.3, {});
+      }
     }
     // ambulatory + radiating chapels (outer ring)
     const rO = 12.9;
@@ -314,7 +360,7 @@ export function buildPlan(ctx, B, opt) {
       box(S, Fe, 0, len, foot, ambTop, sdOut < 0 ? -0.9 : 0, sdOut < 0 ? 0 : 0.9, {});
       const nW = Math.max(1, Math.round(len / 4.6));
       for (let w = 0; w < nW; w++) {
-        windowOn(G, T, Fe, (len * (w + 0.5)) / nW, sdOut < 0 ? -0.9 : 0.9, sdOut, 1.7, 84.2, 5.2, { pointed: 1, frame: 0.16, mullions: 2 });
+        windowOn(winLit(0.6), T, Fe, (len * (w + 0.5)) / nW, sdOut < 0 ? -0.9 : 0.9, sdOut, 1.7, 84.2, 5.2, { pointed: 1, frame: 0.16, mullions: 2 });
         if (foot < 74) windowOn(winLit(0.15), T, Fe, (len * (w + 0.5)) / nW, sdOut < 0 ? -0.9 : 0.9, sdOut, 1.2, Math.max(foot + 3, 73.5), 2.6, { frame: 0.15 }); // crypt level
       }
       balustrade(T, Fe, 0, len, sdOut * 0.5, ambTop, 0.85, 0.22, fine, 0.5);
@@ -343,16 +389,22 @@ export function buildPlan(ctx, B, opt) {
       const Fp = new Frame(...F.xz(pu, pv), ...(() => { const d = F.dir(du, 0, dv); return [d[0], d[2]]; })());
       // outer pier
       box(S, Fp, -0.75, 0.75, footMin(Fp, -1, 1, -1, 1, 1), 100.6, -0.6, 0.6, {});
-      pinnacle(T, Fp, 0, 0, 0.55, 100.6, 104.2, 110.6 + rng.range(-0.6, 0.6), { gableW: 0.8, crockets: 8, CB: T });
-      for (const s2 of [-1, 1]) pinnacle(T, Fp, 0, s2 * 0.72, 0.2, 100.6, 101.8, 104.2 + rng.range(-0.3, 0.3), { crockets: fine ? 2 : 0, CB: T });
+      // pier: tall crocketed spire over a gabled stage, ringed by four smaller pinnacles and a lower tier (the 'forest' of R12)
+      box(T, Fp, -0.62, 0.62, 100.6, 104.8, -0.62, 0.62, {});
+      pinnacle(T, Fp, 0, 0, 0.4, 104.8, 106.8, 113.2 + rng.range(-0.8, 0.8), { gableW: 0.8, crockets: 9, CB: T, crocketScale: 1.7 });
+      for (const [a3, b3] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pinnacle(T, Fp, a3 * 0.62, b3 * 0.62, 0.17, 104.8, 106.0, 108.6 + rng.range(-0.4, 0.4), { crockets: 3, CB: T });
+      for (const s3 of [-1, 1]) pinnacle(T, Fp, s3 * 0.95, 0, 0.24, 99.0, 101.6, 104.8 + rng.range(-0.3, 0.3), { gableW: 0.35, crockets: 4, CB: T });
+      for (const s2 of [-1, 1]) pinnacle(T, Fp, 0, s2 * 0.9, 0.2, 99.6, 101.4, 104.0 + rng.range(-0.3, 0.3), { crockets: 3, CB: T });
       // two flyers (upper and lower) from the pier to the main wall
       const wu = u + du * 0.55, wv = v + dv * 0.55;
-      flyer(T, F, pu - du * 0.6, pv - dv * 0.6, 100.2, wu, wv, 103.0, 0.5, 0.7, fine ? 8 : 5);
-      flyer(T, F, pu - du * 0.6, pv - dv * 0.6, 95.4, wu, wv, 97.4, 0.45, 0.55, fine ? 6 : 4);
+      flyer(T, F, pu - du * 0.6, pv - dv * 0.6, 100.2, wu, wv, 103.0, 0.5, 0.62, 10);
+      { const mu = (pu + wu) / 2, mv = (pv + wv) / 2; pinnacle(T, F, mu, mv, 0.18, 101.4, 102.2, 104.4, { crockets: 2, CB: T }); }
+      flyer(T, F, pu - du * 0.6, pv - dv * 0.6, 95.4, wu, wv, 97.4, 0.45, 0.55, 8);
       // wall buttress + pinnacle on the main vessel
       const Fw = new Frame(...F.xz(u, v), ...(() => { const d = F.dir(du, 0, dv); return [d[0], d[2]]; })());
-      box(T, Fw, -0.2, 0.8, ambHigh - 0.5, cE + 0.6, -0.45, 0.45, {});
-      pinnacle(T, Fw, 0.3, 0, 0.4, cE + 0.6, cE + 2.8, cE + 7.6 + rng.range(-0.4, 0.6), { gableW: 0.6, crockets: 7, CB: T });
+      box(T, Fw, -0.2, 1.3, ambHigh - 0.5, cE + 0.6, -0.55, 0.55, {});
+      if (Math.abs(Math.abs(v) - cv) < 0.01) opt.btr?.(F, u, v, Math.sign(v), 0.55, 1.5, ambHigh - 0.5, cE + 0.6); // shadow bands on the clerestory
+      pinnacle(T, Fw, 0.3, 0, 0.32, cE + 0.6, cE + 2.8, cE + 8.2 + rng.range(-0.4, 0.6), { gableW: 0.6, crockets: 7, CB: T, crocketScale: 1.7 });
       // small pinnacles on the ring wall either side
       for (const s of [-1, 1]) {
         const qu = pu + du * 0.9 + -dv * s * 1.9, qv = pv + dv * 0.9 + du * s * 1.9;
